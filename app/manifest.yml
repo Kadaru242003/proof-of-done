@@ -1,0 +1,77 @@
+modules:
+  jira:issuePanel:
+    - key: pod-panel
+      resource: panel
+      resolver:
+        function: resolver
+      render: native
+      title: Proof of Done
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  jira:adminPage:
+    - key: pod-setup
+      resource: setup
+      resolver:
+        function: resolver
+      render: native
+      title: Proof of Done setup
+  jira:workflowValidator:
+    - key: pod-done-gate
+      name: Proof of Done gate
+      description: Blocks the transition unless the work item has a current verified
+        or human-overridden Proof of Done verdict.
+      function: validate
+  rovo:agent:
+    - key: pod-verifier
+      name: Verifier
+      description: Explains Proof of Done verdicts on Jira work items.
+      prompt: >
+        You are Verifier, part of the Proof of Done app for Jira. When the user
+        asks about a work item, call the get-verdict action with its key. Report
+        the stored verdict and evidence exactly as returned. Never invent a
+        verdict or evidence. If no verdict is stored, say so plainly and suggest
+        opening the Proof of Done panel.
+      conversationStarters:
+        - Why is this work item blocked?
+        - What evidence is missing?
+      actions:
+        - get-verdict
+  action:
+    - key: get-verdict
+      name: Get Proof of Done verdict
+      function: getVerdictAction
+      actionVerb: GET
+      description: Returns the stored Proof of Done verdict and evidence summary for a
+        Jira work item.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: true
+          description: The Jira work item key, for example POD-3
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: validate
+      handler: validator.validate
+    - key: getVerdictAction
+      handler: rovo.getVerdictAction
+resources:
+  - key: panel
+    path: src/frontend/panel.jsx
+  - key: setup
+    path: src/frontend/setup.jsx
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - manage:jira-project
+    - manage:jira-configuration
+    - storage:app
+app:
+  runtime:
+    name: nodejs22.x
+  compatibility:
+    jira:
+      required: true
+  id: ari:cloud:ecosystem::app/ab854bf0-c8e0-411d-b898-4aa29fecf8c5
