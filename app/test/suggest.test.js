@@ -6,7 +6,7 @@ describe('suggestRequirement', () => {
     ['Docs updated', { type: 'linkedDoc', titleContains: 'docs' }],
     ['Documentation published', { type: 'linkedDoc', titleContains: 'docs' }],
     ['Runbook updated', { type: 'linkedDoc', titleContains: 'runbook' }],
-    ['Design spec linked', { type: 'linkedDoc', titleContains: 'design spec' }],
+    ['Design spec linked', { type: 'linkedDoc', titleContains: 'spec' }],
     ['Load test passes', { type: 'checkRecorded', name: 'Load test' }],
     ['Unit tests pass', { type: 'checkRecorded', name: 'Unit tests' }],
     ['Security review signed off', { type: 'checkRecorded', name: 'Security review' }],

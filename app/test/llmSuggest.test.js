@@ -195,9 +195,23 @@ describe('structured tool output', () => {
   });
 });
 
+describe('link types (the live "QA" mismatch)', () => {
+  it('rejects a made-up link type and falls back to the rule for that criterion', async () => {
+    const crit = [{ id: 'q', text: 'QA task done' }];
+    const d = deps({ linkTypes: async () => ['Relates', 'Blocks'], chat: async () => toolReply({ requirements: [{ id: 'q', type: 'linkedIssueResolved', linkType: 'QA' }] }) });
+    const r = await suggestRequirements({ summary: 's', criteria: crit }, d);
+    expect(r.suggestions.q).toEqual({ type: 'linkedIssueResolved', linkType: 'Relates', source: 'rules' });
+  });
+
+  it('accepts a real link type in any case and returns the site spelling', () => {
+    expect(validateRequirement({ type: 'linkedIssueResolved', linkType: 'relates' }, ['Relates'])).toEqual({ type: 'linkedIssueResolved', linkType: 'Relates' });
+  });
+});
+
 describe('privacy and logging', () => {
-  it('sends only the summary and criterion texts', () => {
-    const msgs = buildPrompt('Search: results under 200 ms', criteria);
+  it('sends only the summary and criterion texts (plus the site link type names in the system message)', () => {
+    const msgs = buildPrompt('Search: results under 200 ms', criteria, ['Relates', 'Blocks']);
+    expect(msgs[0].content).toContain('Link types on this site: Relates, Blocks');
     expect(msgs[1].content).toBe('Work item: Search: results under 200 ms\nCriteria:\nc1: Docs updated\nc2: Load test passes\nc3: Feels fast');
   });
 
@@ -229,7 +243,8 @@ describe('plan pin (3a)', () => {
     expect(r.suggestions.c2).toEqual({ type: 'checkRecorded', name: 'Load test', source: 'ai' });
     expect(r.suggestions.c1).toEqual({ type: 'linkedDoc', titleContains: 'docs', source: 'rules' });
     expect(r.meta.mismatches).toBe(1);
-    expect(d._logs.some((l) => l.evt === 'seed_mismatch')).toBe(true);
+    const mm = d._logs.find((l) => l.evt === 'seed_mismatch');
+    expect(mm.details).toEqual([{ ai: { type: 'linkedDoc', titleContains: 'documentation', source: 'ai' }, planned: plan.c1 }]);
   });
 
   it('kill switch off on a seeded item: every label says rules, never AI', async () => {

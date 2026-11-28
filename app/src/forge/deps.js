@@ -16,6 +16,11 @@ export function forgeDeps(context = {}) {
       monthly: llmMonthly,
       chat,
       list,
+      linkTypes: async () => {
+        const res = await asAppRequester('/rest/api/3/issueLinkType', { headers: { Accept: 'application/json' } });
+        if (!res.ok) return null;
+        return ((await res.json()).issueLinkTypes || []).map((t) => t.name).filter(Boolean);
+      },
       log: (line) => console.log(JSON.stringify(line)),
       siteId: context.cloudId || null,
       today: new Date().toISOString().slice(0, 10),

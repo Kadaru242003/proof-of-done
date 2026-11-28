@@ -147,6 +147,18 @@ describe('runSeed: upgrade from s1', () => {
     expect(all).toHaveLength(ITEMS.reduce((n, i) => n + i.docs.length, 0));
     expect(Object.keys(jira.db.projectProps['PODEMO:proof-of-done-seed'].plan)).toHaveLength(7);
   });
+
+  it('rewrites descriptions and seeded checks in place, so wording changes reach existing sites', async () => {
+    const jira = makeFakeJira();
+    const r = await seed(jira);
+    const key = r.items.mixed;
+    jira.db.issues[key].fields.description = { type: 'doc', version: 1, content: [] };
+    jira.db.issueProps[`${key}:proof-of-done-checks`] = [{ name: 'QA sign-off', result: 'PASS' }];
+    jira.db.projectProps['PODEMO:proof-of-done-seed'].version = 's3';
+    await seed(jira);
+    expect(parseCriteria(jira.db.issues[key].fields.description).map((c) => c.text)).toEqual(ITEMS.find((i) => i.ref === 'mixed').criteria);
+    expect(jira.db.issueProps[`${key}:proof-of-done-checks`].map((c) => c.name)).toEqual(['QA']);
+  });
 });
 
 describe('planForIssue (guardrail 1)', () => {

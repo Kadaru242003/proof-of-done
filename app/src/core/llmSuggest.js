@@ -5,7 +5,7 @@ import { hashOf } from './canonical';
 import { suggestAll } from './suggest';
 import { applyPin } from './pin';
 
-export const PROMPT_VERSION = 'p2';
+export const PROMPT_VERSION = 'p3';
 export const DAILY_CAP = 30;
 export const MONTHLY_CAP = 200;
 export const MAX_OUTPUT_TOKENS = 400;
@@ -19,7 +19,7 @@ const SYSTEM = [
   '- linkedDoc { titleContains }: a linked document whose title contains this text. Use one short lowercase word from the criterion, such as "docs", "runbook" or "spec".',
   '- checkRecorded { name }: a recorded PASS for a named check. name is the criterion text without a trailing verb such as "passes" or "signed off".',
   '- noOpenBlocker {}: nothing open blocks the work item.',
-  '- linkedIssueResolved { linkType }: a linked work item of this link type is done. Use "Relates" unless the criterion names another type.',
+  '- linkedIssueResolved { linkType }: a linked work item of this link type is done. linkType must be one of the link types listed below. Use "Relates" unless the criterion names another listed type.',
   '- fieldSet { fieldId }: a Jira field has a value.',
   '- attachment { namePattern }: an attachment name matches this regular expression.',
   'Call the set_requirements tool once, with exactly one entry per criterion id. If no type fits, use type "none".',
@@ -57,10 +57,12 @@ export const TOOL = {
   },
 };
 
-export function buildPrompt(summary, criteria) {
+export const DEFAULT_LINK_TYPES = ['Relates', 'Blocks', 'Duplicate', 'Cloners'];
+
+export function buildPrompt(summary, criteria, linkTypes = DEFAULT_LINK_TYPES) {
   const lines = criteria.map((c) => `${c.id}: ${c.text}`).join('\n');
   return [
-    { role: 'system', content: SYSTEM },
+    { role: 'system', content: `${SYSTEM}\nLink types on this site: ${linkTypes.join(', ')}` },
     { role: 'user', content: `Work item: ${summary || '(no summary)'}\nCriteria:\n${lines}` },
   ];
 }
@@ -68,13 +70,20 @@ export function buildPrompt(summary, criteria) {
 const short = (v, max) => typeof v === 'string' && v.trim().length > 0 && v.trim().length <= max;
 
 // Returns a clean requirement (only the allowed fields) or null.
-export function validateRequirement(r) {
+// linkTypes: the site's real link type names. A made-up link type could never be met, so it is rejected.
+export function validateRequirement(r, linkTypes = null) {
   if (!r || !TYPES.includes(r.type)) return null;
   switch (r.type) {
     case 'linkedDoc': return short(r.titleContains, 60) ? { type: r.type, titleContains: r.titleContains.trim().toLowerCase() } : null;
     case 'checkRecorded': return short(r.name, 60) ? { type: r.type, name: r.name.trim() } : null;
     case 'noOpenBlocker': return { type: r.type };
-    case 'linkedIssueResolved': return short(r.linkType, 40) ? { type: r.type, linkType: r.linkType.trim() } : null;
+    case 'linkedIssueResolved': {
+      if (!short(r.linkType, 40)) return null;
+      const name = r.linkType.trim();
+      if (linkTypes && !linkTypes.some((t) => t.toLowerCase() === name.toLowerCase())) return null;
+      const canonical = linkTypes ? linkTypes.find((t) => t.toLowerCase() === name.toLowerCase()) : name;
+      return { type: r.type, linkType: canonical };
+    }
     case 'fieldSet': return typeof r.fieldId === 'string' && /^[A-Za-z0-9_]{1,60}$/.test(r.fieldId) ? { type: r.type, fieldId: r.fieldId } : null;
     case 'attachment': {
       if (!short(r.namePattern, 60)) return null;
@@ -100,13 +109,13 @@ function textOf(response) {
 }
 
 // Parses the model reply into { [criterionId]: requirement | null }. Unknown IDs are ignored.
-export function parseReply(text, criteria) {
+export function parseReply(text, criteria, linkTypes = null) {
   const out = Object.fromEntries(criteria.map((c) => [c.id, null]));
   const cleaned = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
   let parsed;
   try { parsed = JSON.parse(cleaned); } catch { return out; }
   for (const r of Array.isArray(parsed?.requirements) ? parsed.requirements : []) {
-    if (r && typeof r.id === 'string' && r.id in out && out[r.id] === null) out[r.id] = validateRequirement(r);
+    if (r && typeof r.id === 'string' && r.id in out && out[r.id] === null) out[r.id] = validateRequirement(r, linkTypes);
   }
   return out;
 }
@@ -128,6 +137,7 @@ const withSource = (map, source) => Object.fromEntries(Object.entries(map).map((
  *   counter      { get(day), increment(day) }  calls made today on this site
  *   monthly      { get(month), increment(month) }  calls made this month on this site ('YYYY-MM')
  *   chat(prompt), list()                       Forge LLMs
+ *   linkTypes()                                the site's issue link type names (optional)
  *   log(object)                                one line per decision, never work item text
  *   siteId, today ('YYYY-MM-DD')
  * plan: planned requirements for a seeded PODEMO item, or null for every other issue.
@@ -136,7 +146,11 @@ export async function suggestRequirements({ summary, criteria, plan = null }, de
   const rules = withSource(suggestAll(criteria), 'rules');
   const finish = (suggestions, meta) => {
     const pinned = applyPin(suggestions, plan);
-    if (pinned.mismatches.length) deps.log({ evt: 'seed_mismatch', site: deps.siteId, criteria: pinned.mismatches.length });
+    if (pinned.mismatches.length) {
+      // Seeded demo items only (a plan exists only for them), so the details are our own demo text, never customer data.
+      const details = pinned.mismatches.map((id) => ({ ai: suggestions[id] || null, planned: plan[id] }));
+      deps.log({ evt: 'seed_mismatch', site: deps.siteId, criteria: pinned.mismatches.length, details });
+    }
     return { suggestions: pinned.suggestions, meta: { ...meta, mismatches: pinned.mismatches.length } };
   };
   const fallback = (reason, extra = {}) => {
@@ -167,16 +181,18 @@ export async function suggestRequirements({ summary, criteria, plan = null }, de
 
   let response;
   let model = FALLBACK_MODEL;
+  let linkTypes = DEFAULT_LINK_TYPES;
   try {
     try { model = pickModel(await deps.list()); } catch { model = FALLBACK_MODEL; }
+    try { const lt = deps.linkTypes ? await deps.linkTypes() : null; if (lt?.length) linkTypes = lt; } catch { linkTypes = DEFAULT_LINK_TYPES; }
     response = await deps.chat({
-      model, messages: buildPrompt(summary, criteria), temperature: 0, max_completion_tokens: MAX_OUTPUT_TOKENS,
+      model, messages: buildPrompt(summary, criteria, linkTypes), temperature: 0, max_completion_tokens: MAX_OUTPUT_TOKENS,
       tools: [TOOL], tool_choice: { type: 'function', function: { name: 'set_requirements' } },
     });
   } catch (e) {
     return fallback('error', { capUsed: used + 1, cap: DAILY_CAP, error: String(e?.name || 'Error') });
   }
-  const ai = parseReply(textOf(response), criteria);
+  const ai = parseReply(textOf(response), criteria, linkTypes);
   const valid = Object.values(ai).filter(Boolean).length;
   deps.log({
     evt: 'llm', site: deps.siteId, mode: valid ? 'ai' : 'rules', cached: false, model,

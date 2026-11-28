@@ -52,6 +52,10 @@ export function makeFakeJira({ existingProjects = {}, projectProps = {}, failOnI
       db.issues[key] = { key, fields: body.fields, status: 'To Do' };
       return reply(201, { key });
     }
+    if ((m = path.match(/^\/rest\/api\/3\/issue\/([A-Z]+-\d+)$/)) && method === 'PUT') {
+      Object.assign(db.issues[m[1]].fields, body.fields);
+      return reply(204);
+    }
     if ((m = path.match(/^\/rest\/api\/3\/issue\/([A-Z]+-\d+)\/transitions$/))) {
       if (method === 'GET') return reply(200, { transitions: [{ id: '11', to: { statusCategory: { key: 'new' } } }, { id: '41', to: { statusCategory: { key: 'done' } } }] });
       db.issues[m[1]].status = body.transition.id === '41' ? 'Done' : 'To Do';

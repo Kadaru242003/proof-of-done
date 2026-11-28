@@ -158,7 +158,10 @@ export async function runSeed({ requester, lock, leadAccountId }) {
       if (!state.items[item.ref]) {
         state.items[item.ref] = await seedItem(jira, item, state.helpers);
       } else if (upgrading) {
-        await upsertDocLinks(jira, state.items[item.ref], item);
+        const key = state.items[item.ref];
+        await upsertDocLinks(jira, key, item);
+        await jira.must(`/rest/api/3/issue/${key}`, 'PUT', { fields: { description: descriptionFor(item) } });
+        await jira.must(`/rest/api/3/issue/${key}/properties/${PROP_CHECKS}`, 'PUT', item.checks.map((c) => ({ ...c, by: 'seed', link: null })));
       }
       state.plan[state.items[item.ref]] = planFor(item);
       await saveState(jira, state);

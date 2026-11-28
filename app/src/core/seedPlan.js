@@ -7,7 +7,7 @@
 // Served by GitHub Pages from docs/. github.io links render as plain web links in Jira (checked Nov 28).
 export const DOCS_BASE = 'https://kadaru242003.github.io/proof-of-done/demo/';
 export const docUrl = (file) => DOCS_BASE + file.replace(/\.md$/, '.html');
-export const SEED_VERSION = 's2';
+export const SEED_VERSION = 's4';
 export const PROJECT_KEY = 'PODEMO';
 export const PROJECT_NAME = 'Proof of Done Demo';
 
@@ -83,9 +83,9 @@ export const ITEMS = [
   {
     ref: 'mixed',
     summary: 'Profile: avatar upload',
-    criteria: ['Design spec linked', 'QA sign-off', 'Accessibility check passes'],
+    criteria: ['Design spec linked', 'QA signed off', 'Accessibility check passes'],
     docs: [{ title: 'Avatar upload design spec', file: 'avatar-design-spec.md' }],
-    checks: [{ name: 'QA sign-off', result: 'PASS', at: T(10) }],
+    checks: [{ name: 'QA', result: 'PASS', at: T(10) }],
     expected: 'unverified',
     why: 'Two criteria are met; the accessibility check has no record yet.',
   },

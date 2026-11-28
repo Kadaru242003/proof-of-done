@@ -2,7 +2,8 @@
 // Used when the LLM is off, capped, or unavailable. A human still accepts every suggestion.
 // Returns null when no rule fits: the criterion then shows "needs a requirement".
 
-const DOC_WORDS = ['runbook', 'design spec', 'spec', 'docs', 'documentation', 'doc', 'guide', 'readme'];
+// One short word, the same convention the AI prompt uses ("docs", "runbook", "spec").
+const DOC_WORDS = ['runbook', 'spec', 'docs', 'documentation', 'doc', 'guide', 'readme'];
 const CHECK_WORDS = /\b(tests?|review|sign-?off|signed off|check|qa|audit|scan|benchmark)\b/i;
 const TRAILING_VERB = /\s+(passes|pass|passed|is green|signed off|complete|completed|done|recorded|approved)$/i;
 
@@ -25,7 +26,7 @@ export function suggestRequirement(text) {
     return { type: 'linkedIssueResolved', linkType: 'Relates', source: 'rules' };
   }
   const doc = docKeyword(lower);
-  if (doc && !CHECK_WORDS.test(lower.replace(/design spec/, ''))) {
+  if (doc && !CHECK_WORDS.test(lower)) {
     return { type: 'linkedDoc', titleContains: doc, source: 'rules' };
   }
   if (CHECK_WORDS.test(lower)) {
