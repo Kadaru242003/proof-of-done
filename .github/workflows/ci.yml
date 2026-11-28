@@ -17,6 +17,7 @@ jobs:
         working-directory: .
         run: |
           if [ -f app/package.json ]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "present=false" >> "$GITHUB_OUTPUT"; fi
+          if [ -f app/manifest.yml ]; then echo "manifest=true" >> "$GITHUB_OUTPUT"; else echo "manifest=false" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/setup-node@v4
         if: steps.has_app.outputs.present == 'true'
         with:
@@ -30,11 +31,11 @@ jobs:
         if: steps.has_app.outputs.present == 'true'
         run: npm test
       - name: Runs on Atlassian guard (no remotes, no external fetch)
-        if: steps.has_app.outputs.present == 'true'
+        if: steps.has_app.outputs.manifest == 'true'
         working-directory: .
         run: node scripts/check-no-egress.mjs app/manifest.yml
       - name: Forge lint
-        if: steps.has_app.outputs.present == 'true'
+        if: steps.has_app.outputs.manifest == 'true'
         env:
           FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
           FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
