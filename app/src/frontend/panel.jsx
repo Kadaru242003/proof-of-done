@@ -48,6 +48,8 @@ const App = () => {
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(null);
   const [error, setError] = useState(null);
+  const [reason, setReason] = useState('');
+  const [formKey, setFormKey] = useState(0);
 
   const run = async (fn) => {
     setBusy(true);
@@ -73,6 +75,12 @@ const App = () => {
     run(() => invoke('acceptAll', { issueKey, requirements }));
   };
   const saveEdit = (id, requirement) => { setEditing(null); run(() => invoke('acceptAll', { issueKey, requirements: { [id]: requirement } })); };
+  const override = () => run(async () => {
+    const next = await invoke('recordOverride', { issueKey, reason });
+    setReason('');
+    setFormKey((k) => k + 1);
+    return next;
+  });
   const record = (name, result) => run(() => invoke('recordCheck', { issueKey, name, result }));
   const ask = () => rovo.open({ type: 'forge', agentKey: 'pod-verifier', agentName: 'Verifier', prompt: `Why is ${issueKey} ${state.verdict.verdict}?` })
     .catch(() => setError('Could not open Rovo Chat on this site.'));
@@ -126,6 +134,25 @@ const App = () => {
           </Stack>
         );
       })}
+
+      {state.override?.valid && (
+        <SectionMessage appearance="warning">
+          <Text>Overridden by {state.override.byName || 'a person'} on {state.override.at.slice(0, 10)} (verdict was {state.override.verdictAtTime}). Reason: {state.override.reason}</Text>
+        </SectionMessage>
+      )}
+      {state.override && !state.override.valid && (
+        <SectionMessage appearance="information">
+          <Text>An override was recorded on {state.override.at.slice(0, 10)}, but the evidence has changed since, so it no longer applies.</Text>
+        </SectionMessage>
+      )}
+      {state.verdict.verdict !== 'verified' && !state.override?.valid && (
+        <Stack space="space.075">
+          <Heading as="h4">Override</Heading>
+          <Text>Moving to Done is blocked while this is not verified. You can override with a written reason. It is saved with your name and posted as a comment, and it stops applying if the evidence changes.</Text>
+          <Textfield key={formKey} placeholder="Reason (at least 10 characters)" defaultValue="" onChange={(e) => setReason(e?.target?.value ?? e)} />
+          <Button isDisabled={busy || reason.trim().length < 10} onClick={override}>Override</Button>
+        </Stack>
+      )}
 
       <Heading as="h4">Evidence found</Heading>
       <Text>Linked docs: {state.evidence.remoteLinks.length ? state.evidence.remoteLinks.map((l) => `${l.title}, ${describeLinkSource(l)}`).join('; ') : 'none'}</Text>

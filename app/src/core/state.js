@@ -1,5 +1,5 @@
 // Panel state and edits, with all side effects injected. Used by the resolver and the Verifier action.
-import { collect, PROP_REQUIREMENTS, PROP_CHECKS } from './collect';
+import { collect, PROP_REQUIREMENTS, PROP_CHECKS, PROP_OVERRIDE } from './collect';
 import { evaluate } from './verdict';
 import { validateRequirement, suggestRequirements } from './llmSuggest';
 import { RULES_VERSION } from './evidence';
@@ -14,7 +14,13 @@ export function verdictFor(collected, stored) {
   };
 }
 
-async function freshVerdict(issueKey, d) {
+// An override counts only for the exact evidence it was given for.
+export function overrideStatus(collected) {
+  const o = collected.override;
+  return o ? { by: o.by, byName: o.byName || null, at: o.at, reason: o.reason, verdictAtTime: o.verdictAtTime || null, valid: o.hash === collected.hash } : null;
+}
+
+export async function freshVerdict(issueKey, d) {
   const collected = await collect(issueKey, { requester: d.requester });
   const { record, reused } = verdictFor(collected, await d.verdicts.get(issueKey));
   if (!reused) await d.verdicts.set(issueKey, record);
@@ -43,6 +49,7 @@ export async function getPanelState(issueKey, d) {
     suggestMeta,
     evidence: collected.evidence,
     verdict: record,
+    override: overrideStatus(collected),
   };
 }
 
@@ -86,11 +93,42 @@ export async function recordCheck(issueKey, { name, result, link }, accountId, d
   return getPanelState(issueKey, d);
 }
 
+// Human override: a written reason, tied to the evidence hash at this moment. Also posted as a comment.
+export const REASON_MIN = 10;
+export const REASON_MAX = 500;
+export async function recordOverride(issueKey, { reason }, accountId, d) {
+  const text = String(reason || '').replace(/\s+/g, ' ').trim();
+  if (text.length < REASON_MIN) throw new Error(`Give a reason of at least ${REASON_MIN} characters.`);
+  if (text.length > REASON_MAX) throw new Error(`Keep the reason under ${REASON_MAX} characters.`);
+  if (!accountId) throw new Error('An override needs a signed-in person.');
+  const { collected, record } = await freshVerdict(issueKey, d);
+  if (record.verdict === 'verified') throw new Error('This work item is already verified. Nothing to override.');
+  const byName = d.displayName ? await d.displayName(accountId).catch(() => null) : null;
+  const value = { by: accountId, byName, at: new Date().toISOString(), reason: text, hash: collected.hash, verdictAtTime: record.verdict };
+  await putProperty(d, issueKey, PROP_OVERRIDE, value);
+  const comment = {
+    body: {
+      type: 'doc', version: 1,
+      content: [{ type: 'paragraph', content: [
+        { type: 'text', text: 'Proof of Done override by ' },
+        { type: 'mention', attrs: { id: accountId } },
+        { type: 'text', text: ` (verdict was ${record.verdict}). Reason: ${text}` },
+      ] }],
+    },
+  };
+  const res = await d.requester(`/rest/api/3/issue/${encodeURIComponent(issueKey)}/comment`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(comment),
+  });
+  if (!res.ok) throw new Error(`Override saved, but the audit comment failed (Jira ${res.status}).`);
+  return getPanelState(issueKey, d);
+}
+
 // For the Verifier: the stored verdict only if it still matches the evidence.
 export async function verdictForAgent(issueKey, d) {
   const collected = await collect(issueKey, { requester: d.requester });
   const stored = await d.verdicts.get(issueKey);
   if (!stored) return { status: 'none', issueKey: collected.issueKey };
   if (stored.hash !== collected.hash || stored.rulesVersion !== RULES_VERSION) return { status: 'stale', issueKey: collected.issueKey };
-  return { status: 'current', issueKey: collected.issueKey, verdict: stored.verdict, explanation: stored.explanation };
+  const o = overrideStatus(collected);
+  return { status: 'current', issueKey: collected.issueKey, verdict: stored.verdict, explanation: stored.explanation, override: o && o.valid ? o : null };
 }

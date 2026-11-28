@@ -8,6 +8,10 @@ export function forgeDeps(context = {}) {
     requester: asAppRequester,
     verdicts: verdictStore,
     planForIssue: (issueKey) => planForIssue(asAppRequester, issueKey),
+    displayName: async (accountId) => {
+      const res = await asAppRequester(`/rest/api/3/user?accountId=${encodeURIComponent(accountId)}`, { headers: { Accept: 'application/json' } });
+      return res.ok ? (await res.json()).displayName || null : null;
+    },
     suggestDeps: {
       env: { LLM_ENABLED: process.env.LLM_ENABLED },
       settings: settingsStore,

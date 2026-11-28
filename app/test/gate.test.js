@@ -1,0 +1,150 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { gateDecision, ERROR_MESSAGE } from '../src/core/gate';
+import { getPanelState, acceptRequirements, recordCheck, recordOverride, verdictForAgent } from '../src/core/state';
+
+const fx = JSON.parse(readFileSync(new URL('./fixtures/pod-1.json', import.meta.url), 'utf8'));
+
+function world() {
+  const props = {};
+  const verdicts = new Map();
+  const comments = [];
+  const extraLinks = [];
+  const ok = (body) => ({ ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) });
+  let fail = false;
+  const requester = async (path, init = {}) => {
+    if (fail) return { ok: false, status: 503, json: async () => ({}), text: async () => '' };
+    const p = String(path);
+    if (init.method === 'PUT' && p.startsWith('/rest/api/3/issue/POD-1/properties/')) { props[p.split('/').pop()] = JSON.parse(init.body); return ok({}); }
+    if (init.method === 'POST' && p === '/rest/api/3/issue/POD-1/comment') { comments.push(JSON.parse(init.body)); return ok({ id: '1' }); }
+    if (p.startsWith('/rest/api/3/issue/POD-1?')) return ok({ ...fx.issue, properties: { ...props } });
+    if (p === '/rest/api/3/issue/POD-1/remotelink') return ok([...fx.remotelinks, ...extraLinks]);
+    if (p.startsWith('/rest/api/3/issue/POD-1/changelog')) return ok({ ...fx.changelog, isLast: true });
+    if (p === '/rest/api/3/status') return ok(Object.entries(fx.statusCategories).map(([id, key]) => ({ id, statusCategory: { key } })));
+    if (p === '/rest/api/3/search/jql') return ok({ issues: [] });
+    return { ok: false, status: 404, json: async () => ({}), text: async () => '' };
+  };
+  const d = {
+    requester,
+    verdicts: { get: async (k) => verdicts.get(k), set: async (k, v) => verdicts.set(k, v) },
+    planForIssue: async () => null,
+    displayName: async () => 'Ada Admin',
+    suggestDeps: {
+      env: { LLM_ENABLED: 'false' }, settings: { get: async () => ({}) },
+      cache: { get: async () => null, set: async () => {} },
+      counter: { get: async () => 0, increment: async () => {} }, monthly: { get: async () => 0, increment: async () => {} },
+      chat: async () => { throw new Error('no live calls'); }, list: async () => ({ models: [] }), log: () => {}, siteId: 's', today: '2026-12-01',
+    },
+  };
+  return { d, props, verdicts, comments, extraLinks, breakJira: () => { fail = true; } };
+}
+
+// Accept the rule suggestions, then optionally record a check, to reach a known verdict.
+async function accepted(w) {
+  const s = await getPanelState('POD-1', w.d);
+  return acceptRequirements('POD-1', s.suggestions, w.d);
+}
+
+describe('gate', () => {
+  it('blocks an unverified item with the verdict line, the first problem and the override hint', async () => {
+    const w = world();
+    const s = await accepted(w);
+    expect(s.verdict.verdict).not.toBe('verified');
+    const g = await gateDecision('POD-1', w.d);
+    expect(g.allow).toBe(false);
+    expect(g.message).toMatch(/^Proof of Done: (Unverified|Contradicted)/);
+    expect(g.message).toContain('override with a written reason');
+  });
+
+  it('allows when every criterion has evidence', async () => {
+    const w = world();
+    await accepted(w);
+    // Fill every unmet criterion with a requirement the fixture satisfies: a PASS check for each.
+    const s = await getPanelState('POD-1', w.d);
+    const reqs = Object.fromEntries(s.criteria.map((c, i) => [c.id, { type: 'checkRecorded', name: `C${i}` }]));
+    await acceptRequirements('POD-1', reqs, w.d);
+    for (let i = 0; i < s.criteria.length; i++) await recordCheck('POD-1', { name: `C${i}`, result: 'PASS' }, 'acc-1', w.d);
+    const g = await gateDecision('POD-1', w.d);
+    expect(g.verdict).toBe('verified');
+    expect(g.allow).toBe(true);
+  });
+
+  it('recomputes a stale stored verdict instead of trusting it', async () => {
+    const w = world();
+    await accepted(w);
+    w.verdicts.set('POD-1', { hash: 'old', rulesVersion: 'r1', verdict: 'verified', results: [], explanation: 'Verified: fake.' });
+    const g = await gateDecision('POD-1', w.d);
+    expect(g.allow).toBe(false);
+    expect(w.verdicts.get('POD-1').hash).not.toBe('old');
+  });
+
+  it('blocks with a clear message when Jira fails, never allows silently', async () => {
+    const w = world();
+    w.breakJira();
+    const g = await gateDecision('POD-1', w.d);
+    expect(g).toMatchObject({ allow: false, reason: 'error', message: ERROR_MESSAGE });
+  });
+});
+
+describe('override', () => {
+  it('needs a reason of at least 10 characters', async () => {
+    const w = world();
+    await accepted(w);
+    await expect(recordOverride('POD-1', { reason: 'too short' }, 'acc-1', w.d)).rejects.toThrow(/at least 10/);
+    expect(w.props['proof-of-done-override']).toBeUndefined();
+    expect(w.comments).toHaveLength(0);
+  });
+
+  it('writes the property and an audit comment, and the gate then allows', async () => {
+    const w = world();
+    await accepted(w);
+    const s = await recordOverride('POD-1', { reason: 'Shipped behind a flag, QA tomorrow' }, 'acc-1', w.d);
+    const o = w.props['proof-of-done-override'];
+    expect(o).toMatchObject({ by: 'acc-1', byName: 'Ada Admin', reason: 'Shipped behind a flag, QA tomorrow' });
+    expect(o.hash).toBe(w.verdicts.get('POD-1').hash);
+    expect(s.override.valid).toBe(true);
+    expect(JSON.stringify(w.comments[0])).toContain('Shipped behind a flag');
+    expect(JSON.stringify(w.comments[0])).toContain('"mention"');
+    const g = await gateDecision('POD-1', w.d);
+    expect(g).toMatchObject({ allow: true, reason: 'override' });
+  });
+
+  it('does not change the evidence hash or the verdict', async () => {
+    const w = world();
+    const before = await accepted(w);
+    const after = await recordOverride('POD-1', { reason: 'Customer accepted the risk in writing' }, 'acc-1', w.d);
+    expect(after.verdict.hash).toBe(before.verdict.hash);
+    expect(after.verdict.verdict).toBe(before.verdict.verdict);
+  });
+
+  it('stops applying when evidence changes afterwards, and the gate says so', async () => {
+    const w = world();
+    await accepted(w);
+    await recordOverride('POD-1', { reason: 'Customer accepted the risk in writing' }, 'acc-1', w.d);
+    await recordCheck('POD-1', { name: 'Smoke', result: 'FAIL' }, 'acc-2', w.d);
+    const s = await getPanelState('POD-1', w.d);
+    expect(s.override.valid).toBe(false);
+    const g = await gateDecision('POD-1', w.d);
+    expect(g.allow).toBe(false);
+    expect(g.reason).toBe('override-stale');
+    expect(g.message).toContain('no longer applies');
+  });
+
+  it('is refused on a verified item', async () => {
+    const w = world();
+    const s = await getPanelState('POD-1', w.d);
+    const reqs = Object.fromEntries(s.criteria.map((c, i) => [c.id, { type: 'checkRecorded', name: `C${i}` }]));
+    await acceptRequirements('POD-1', reqs, w.d);
+    for (let i = 0; i < s.criteria.length; i++) await recordCheck('POD-1', { name: `C${i}`, result: 'PASS' }, 'acc-1', w.d);
+    await expect(recordOverride('POD-1', { reason: 'No reason needed here' }, 'acc-1', w.d)).rejects.toThrow(/already verified/);
+  });
+
+  it('the Verifier reports a valid override as an override, not as verified', async () => {
+    const w = world();
+    await accepted(w);
+    await recordOverride('POD-1', { reason: 'Customer accepted the risk in writing' }, 'acc-1', w.d);
+    const r = await verdictForAgent('POD-1', w.d);
+    expect(r.verdict).not.toBe('verified');
+    expect(r.override).toMatchObject({ byName: 'Ada Admin', valid: true });
+  });
+});

@@ -43,17 +43,21 @@ async function resolutionsOf(requester, keys) {
 // Requirements and check records live in Jira issue properties, so they survive app reinstalls.
 export const PROP_REQUIREMENTS = 'proof-of-done-requirements';
 export const PROP_CHECKS = 'proof-of-done-checks';
+// The human override is read alongside the evidence but is never part of it (not in the snapshot or hash).
+export const PROP_OVERRIDE = 'proof-of-done-override';
 
 // store (optional, tests): { getRequirements(key), getChecks(key) } overrides the issue properties.
 export async function collect(issueKey, { requester, store } = {}) {
   const key = encodeURIComponent(issueKey);
   const [first, remotelinks, changelog, statusCategories] = await Promise.all([
-    getJson(requester, `/rest/api/3/issue/${key}?fields=${BASE_FIELDS.join(',')}&properties=${PROP_REQUIREMENTS},${PROP_CHECKS}`),
+    getJson(requester, `/rest/api/3/issue/${key}?fields=${BASE_FIELDS.join(',')}&properties=${PROP_REQUIREMENTS},${PROP_CHECKS},${PROP_OVERRIDE}`),
     getJson(requester, `/rest/api/3/issue/${key}/remotelink`),
     allChangelog(requester, issueKey),
     statusCategoriesOf(requester),
   ]);
   const requirements = (store ? await store.getRequirements(issueKey) : first.properties?.[PROP_REQUIREMENTS]) || {};
+  const rawOverride = store?.getOverride ? await store.getOverride(issueKey) : first.properties?.[PROP_OVERRIDE];
+  const override = rawOverride && rawOverride.hash && rawOverride.reason ? rawOverride : null;
   const checkRecords = (store ? await store.getChecks(issueKey) : first.properties?.[PROP_CHECKS]) || [];
   const extra = requiredFieldIds(requirements).filter((f) => !BASE_FIELDS.includes(f));
   let issue = first;
@@ -66,5 +70,5 @@ export async function collect(issueKey, { requester, store } = {}) {
   const criteria = parseCriteria(issue.fields?.description);
   const evidence = extractEvidence({ issue, remotelinks, changelog, statusCategories, linkedResolutions, checkRecords, requirements });
   const { snapshot, hash } = buildSnapshot({ issueKey: issue.key, criteria, requirements, evidence });
-  return { issueKey: issue.key, summary: issue.fields?.summary, status: issue.fields?.status?.name, criteria, requirements, evidence, snapshot, hash };
+  return { issueKey: issue.key, summary: issue.fields?.summary, status: issue.fields?.status?.name, criteria, requirements, evidence, snapshot, hash, override };
 }

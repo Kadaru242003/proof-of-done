@@ -85,13 +85,13 @@ const App = () => {
       )}
       {done && (
         <Stack space="space.100">
-          <Text>Reset puts the 7 demo items back to their starting state: no accepted requirements and the original check records. Work items, links and comments are not changed.</Text>
+          <Text>Reset puts the 7 demo items back to their starting state: no accepted requirements, the original check records and no overrides. Work items, links and comments are not changed.</Text>
           <Button isDisabled={busy} onClick={async () => { setBusy(true); try { setResetMsg((await invoke('resetDemo')).status === 'reset' ? 'Demo items reset.' : 'Reset did not run.'); } catch (e) { setResetMsg(String(e?.message || e)); } finally { setBusy(false); } }}>Reset demo</Button>
           {resetMsg && <Text>{resetMsg}</Text>}
         </Stack>
       )}
       <Heading as="h3">Done gate</Heading>
-      <Text>The gate blocks moving a demo work item to Done unless its verdict is Verified or an admin recorded an override. It changes only the Proof of Done Demo project's workflow. Remove the gate before uninstalling the app, or demo items cannot move to Done.</Text>
+      <Text>The gate blocks moving a demo work item to Done unless its verdict is Verified or a person recorded an override with a written reason. It changes only the Proof of Done Demo project's workflow. Remove the gate before uninstalling the app, or demo items cannot move to Done.</Text>
       {gate && (
         <Stack space="space.100">
           <Text>{gate.attached ? `Attached to: ${gate.transitions.join(', ')} in "${gate.workflow}".` : gate.safe ? 'Not attached.' : 'Not available.'}</Text>

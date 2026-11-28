@@ -182,6 +182,7 @@ describe('resetDemo', () => {
     await resetDemo({ requester: jira.requester });
     expect(jira.db.issueProps[`${k}:proof-of-done-requirements`]).toEqual({});
     expect(jira.db.issueProps[`${k}:proof-of-done-checks`].map((c) => c.result)).toEqual(['PASS', 'FAIL']);
+    expect(jira.db.issueProps[`${k}:proof-of-done-override`]).toEqual({});
     expect(jira.calls.slice(before).some((c) => c.method === 'DELETE')).toBe(false);
   });
 
