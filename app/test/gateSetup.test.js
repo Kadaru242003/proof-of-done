@@ -1,0 +1,119 @@
+import { describe, it, expect } from 'vitest';
+import { makeWorkflowJira } from './fakeWorkflows';
+import { gateKeyFrom, inspectGate, attachGate, removeGate, withSafetyCheck, otherWorkflowsSnapshot } from '../src/core/gateSetup';
+
+const LOCAL_ID = 'ari:cloud:ecosystem::extension/app-1/env-dev/static/pod-setup';
+const KEY = 'ari:cloud:ecosystem::extension/app-1/env-dev/static/pod-done-gate';
+const ours = (w) => w.transitions.flatMap((t) => (t.validators || []).filter((v) => v.parameters?.key === KEY).map(() => t.name));
+
+describe('gateKeyFrom', () => {
+  it('swaps the module name and keeps app and environment', () => {
+    expect(gateKeyFrom(LOCAL_ID)).toBe(KEY);
+    expect(gateKeyFrom('ari:cloud:ecosystem::extension/app-1/env-prod/static/pod-setup')).toContain('/env-prod/');
+  });
+  it('refuses anything that is not an extension id', () => {
+    expect(() => gateKeyFrom('nope')).toThrow();
+    expect(() => gateKeyFrom(undefined)).toThrow();
+  });
+});
+
+describe('attachGate', () => {
+  it('adds the validator only to the Done transition of PODEMO', async () => {
+    const j = makeWorkflowJira();
+    const r = await attachGate(j.requester, KEY);
+    expect(r.status).toBe('attached');
+    expect(ours(j.db.workflows['wf-pod'])).toEqual(['Done']);
+    expect(ours(j.db.workflows['wf-mobl'])).toEqual([]);
+    expect(ours(j.db.workflows['wf-plat'])).toEqual([]);
+    const updates = j.calls.filter((c) => c.path === '/rest/api/3/workflows/update');
+    expect(updates).toHaveLength(1);
+    expect(updates[0].body.workflows.map((w) => w.id)).toEqual(['wf-pod']);
+  });
+  it('is idempotent: a second run changes nothing and leaves one validator', async () => {
+    const j = makeWorkflowJira();
+    await attachGate(j.requester, KEY);
+    const r = await attachGate(j.requester, KEY);
+    expect(r.status).toBe('already-attached');
+    expect(ours(j.db.workflows['wf-pod'])).toEqual(['Done']);
+    expect(j.calls.filter((c) => c.path === '/rest/api/3/workflows/update')).toHaveLength(1);
+  });
+  it('keeps validators other apps or admins already had', async () => {
+    const j = makeWorkflowJira();
+    j.db.workflows['wf-pod'].transitions[3].validators = [{ ruleKey: 'system:check-field-value', parameters: { fieldKey: 'x' } }];
+    await attachGate(j.requester, KEY);
+    expect(j.db.workflows['wf-pod'].transitions[3].validators).toHaveLength(2);
+  });
+  for (const [name, opts, words] of [
+    ['scheme shared', { schemeShared: true }, 'shared with other projects'],
+    ['workflow shared', { workflowShared: true }, 'used by other workflow schemes'],
+    ['per-type workflows', { perTypeMappings: true }, 'different workflows per work type'],
+  ]) {
+    it(`stops and explains when the ${name}, writing nothing`, async () => {
+      const j = makeWorkflowJira(opts);
+      const r = await attachGate(j.requester, KEY);
+      expect(r.status).toBe('blocked');
+      expect(r.reason).toContain(words);
+      expect(j.calls.some((c) => c.path === '/rest/api/3/workflows/update')).toBe(false);
+    });
+  }
+});
+
+describe('removeGate', () => {
+  it('removes only our validator and frees the transition', async () => {
+    const j = makeWorkflowJira();
+    j.db.workflows['wf-pod'].transitions[3].validators = [{ ruleKey: 'system:check-field-value', parameters: { fieldKey: 'x' } }];
+    await attachGate(j.requester, KEY);
+    const r = await removeGate(j.requester, KEY);
+    expect(r).toEqual({ status: 'removed', removed: 1 });
+    expect(ours(j.db.workflows['wf-pod'])).toEqual([]);
+    expect(j.db.workflows['wf-pod'].transitions[3].validators).toHaveLength(1);
+  });
+  it('does nothing when not attached', async () => {
+    const j = makeWorkflowJira();
+    expect((await removeGate(j.requester, KEY)).status).toBe('not-attached');
+    expect(j.calls.some((c) => c.path === '/rest/api/3/workflows/update')).toBe(false);
+  });
+  it('leaves another project that happens to use the same validator key alone', async () => {
+    const j = makeWorkflowJira({ otherValidators: [{ ruleKey: 'forge:expression-validator', parameters: { key: KEY, config: '' } }] });
+    await attachGate(j.requester, KEY);
+    await removeGate(j.requester, KEY);
+    expect(ours(j.db.workflows['wf-mobl'])).toEqual(['Done']);
+  });
+});
+
+describe('withSafetyCheck', () => {
+  it('reports other workflows unchanged after attach and remove', async () => {
+    const j = makeWorkflowJira();
+    const a = await withSafetyCheck(j.requester, KEY, 'attach');
+    expect(a.status).toBe('attached');
+    expect(a.safety).toEqual({ otherWorkflowsChecked: 2, unchanged: true });
+    const r = await withSafetyCheck(j.requester, KEY, 'remove');
+    expect(r.safety.unchanged).toBe(true);
+  });
+  it('the snapshot notices a change to another workflow', async () => {
+    const j = makeWorkflowJira();
+    const before = await otherWorkflowsSnapshot(j.requester, 'wf-pod');
+    j.db.workflows['wf-mobl'].transitions[3].validators.push({ ruleKey: 'x' });
+    const after = await otherWorkflowsSnapshot(j.requester, 'wf-pod');
+    expect(after.hash).not.toBe(before.hash);
+  });
+});
+
+describe('inspectGate', () => {
+  it('reports attached state and the Done transitions', async () => {
+    const j = makeWorkflowJira();
+    expect((await inspectGate(j.requester, KEY)).attached).toBe(false);
+    await attachGate(j.requester, KEY);
+    const i = await inspectGate(j.requester, KEY);
+    expect(i.attached).toBe(true);
+    expect(i.doneTransitions).toEqual(['Done']);
+  });
+});
+
+describe('gateKeyFor', () => {
+  it('builds the key from app and environment ids', async () => {
+    const { gateKeyFor } = await import('../src/core/gateSetup');
+    expect(gateKeyFor('app-1', 'env-dev')).toBe(KEY);
+    expect(() => gateKeyFor('a/b', 'env')).toThrow();
+  });
+});

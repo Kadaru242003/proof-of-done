@@ -6,7 +6,8 @@ import { forgeDeps } from './forge/deps';
 import { SEED_VERSION } from './core/seedPlan';
 import { getPanelState, acceptRequirements, recordCheck } from './core/state';
 import { resetDemo } from './core/seed';
-import { asAppRequester } from './forge/adapters';
+import { asAppRequester, asAdminRequester, appIds, gateLock, gateResults } from './forge/adapters';
+import { gateKeyFor, gateKeyFrom, inspectGate, withSafetyCheck } from './core/gateSetup';
 
 const resolver = new Resolver();
 const seedQueue = new Queue({ key: 'seed-queue' });
@@ -62,5 +63,38 @@ resolver.define('setLlmEnabled', async ({ payload, context }) => {
   await settingsStore.set({ llmEnabled: Boolean(payload?.enabled) });
   return { llmEnabled: Boolean(payload?.enabled) };
 });
+
+// Setup page: the Done gate on PODEMO's workflow.
+const gateKey = (context) => {
+  try { const { appId, environmentId } = appIds(); return gateKeyFor(appId, environmentId); } catch { return gateKeyFrom(context?.localId); }
+};
+resolver.define('gateStatus', async ({ context }) => {
+  const key = gateKey(context);
+  const [info, last] = await Promise.all([
+    inspectGate(asAdminRequester, key).catch((e) => ({ safe: false, reason: String(e?.message || e) })),
+    gateResults.get(),
+  ]);
+  return { safe: info.safe, attached: Boolean(info.attached), reason: info.reason || null, transitions: info.doneTransitions || [], workflow: info.workflow?.name || null, last: last || null };
+});
+const runGate = (action) => async ({ context }) => {
+  if (!isSetupPage(context)) throw new Error('Only the setup page can change the gate.');
+  if (!(await gateLock.acquire())) return { status: 'running' };
+  try {
+    const result = await withSafetyCheck(asAdminRequester, gateKey(context), action);
+    const record = { action, ...result, at: new Date().toISOString() };
+    console.log(JSON.stringify({ evt: 'gate', ...record }));
+    await gateResults.set(record);
+    return record;
+  } catch (e) {
+    const record = { action, status: 'failed', error: String(e?.message || e), at: new Date().toISOString() };
+    console.log(JSON.stringify({ evt: 'gate', ...record }));
+    await gateResults.set(record);
+    return record;
+  } finally {
+    await gateLock.release();
+  }
+};
+resolver.define('attachGate', runGate('attach'));
+resolver.define('removeGate', runGate('remove'));
 
 export const handler = resolver.getDefinitions();

@@ -1,9 +1,39 @@
 // Forge adapters: the only place that touches @forge/api and @forge/kvs directly.
-import api, { assumeTrustedRoute } from '@forge/api';
+import api, { assumeTrustedRoute, getAppContext } from '@forge/api';
 import { kvs } from '@forge/kvs';
 
 // Paths are built by our own code with encodeURIComponent on every user-supplied part.
 export const asAppRequester = (path, init) => api.asApp().requestJira(assumeTrustedRoute(path), init);
+
+// Workflow changes: try as the app first. If Jira refuses the app, retry as the admin using the setup page.
+export const asAdminRequester = async (path, init) => {
+  const res = await api.asApp().requestJira(assumeTrustedRoute(path), init);
+  if (res.status !== 401 && res.status !== 403) return res;
+  console.log(JSON.stringify({ evt: 'gate_asapp_refused', status: res.status, path: path.split('?')[0] }));
+  return api.asUser().requestJira(assumeTrustedRoute(path), init);
+};
+
+// The app and environment this code runs in, for the gate's extension key.
+export const appIds = () => {
+  const c = getAppContext();
+  return { appId: c.appAri.appId, environmentId: c.environmentAri.environmentId };
+};
+
+export const gateLock = {
+  acquire: async () => {
+    try {
+      await kvs.set('gate:lock', { at: new Date().toISOString() }, { keyPolicy: 'FAIL_IF_EXISTS', ttl: { value: 2, unit: 'MINUTES' } });
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  release: async () => { await kvs.delete('gate:lock'); },
+};
+export const gateResults = {
+  get: () => kvs.get('gate:result'),
+  set: (value) => kvs.set('gate:result', value),
+};
 
 const SEED_LOCK = 'seed:lock';
 export const SEED_RESULT = 'seed:result';

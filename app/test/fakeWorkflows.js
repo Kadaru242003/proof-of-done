@@ -1,0 +1,74 @@
+// In-memory Jira workflow config, just enough for gate setup. Shapes match what the real
+// endpoints returned on the dev site on Nov 28.
+const clone = (x) => JSON.parse(JSON.stringify(x));
+
+function wf(id, name, extraValidators = []) {
+  return {
+    id, name, version: { versionNumber: 0, id: `${id}-v` },
+    statuses: [{ statusReference: 's-todo' }, { statusReference: 's-prog' }, { statusReference: 's-done' }],
+    transitions: [
+      { id: '1', name: 'Create', type: 'INITIAL', toStatusReference: 's-todo', validators: [] },
+      { id: '11', name: 'To Do', type: 'GLOBAL', toStatusReference: 's-todo', validators: [] },
+      { id: '21', name: 'In Progress', type: 'GLOBAL', toStatusReference: 's-prog', validators: [] },
+      { id: '41', name: 'Done', type: 'GLOBAL', toStatusReference: 's-done', validators: clone(extraValidators) },
+    ],
+  };
+}
+const STATUSES = [
+  { id: '10000', name: 'To Do', statusCategory: 'TODO', statusReference: 's-todo' },
+  { id: '10001', name: 'In Progress', statusCategory: 'IN_PROGRESS', statusReference: 's-prog' },
+  { id: '10002', name: 'Done', statusCategory: 'DONE', statusReference: 's-done' },
+];
+
+export function makeWorkflowJira({ schemeShared = false, workflowShared = false, perTypeMappings = false, otherValidators = [] } = {}) {
+  const db = {
+    projects: { PODEMO: { id: '10203', key: 'PODEMO' }, MOBL: { id: '10001', key: 'MOBL' } },
+    schemes: {
+      '10203': { id: 10203, name: 'PODEMO: Scheme', defaultWorkflow: 'PODEMO WF', issueTypeMappings: perTypeMappings ? { '10001': 'Other' } : {}, projects: schemeShared ? ['10203', '10001'] : ['10203'] },
+      '10001': { id: 10001, name: 'MOBL: Scheme', defaultWorkflow: 'MOBL WF', issueTypeMappings: {}, projects: ['10001'] },
+    },
+    workflows: { 'wf-pod': wf('wf-pod', 'PODEMO WF'), 'wf-mobl': wf('wf-mobl', 'MOBL WF', otherValidators), 'wf-plat': wf('wf-plat', 'PLAT WF') },
+    workflowSchemes: { 'wf-pod': workflowShared ? ['10203', '10001'] : ['10203'], 'wf-mobl': ['10001'], 'wf-plat': [] },
+  };
+  const calls = [];
+  const reply = (status, body) => ({ ok: status < 300, status, text: async () => (body === undefined ? '' : JSON.stringify(body)) });
+  const requester = async (path, init = {}) => {
+    const method = init.method || 'GET';
+    const body = init.body ? JSON.parse(init.body) : undefined;
+    calls.push({ method, path, body });
+    let m;
+    if ((m = path.match(/^\/rest\/api\/3\/project\/([A-Z]+)$/))) return db.projects[m[1]] ? reply(200, db.projects[m[1]]) : reply(404, {});
+    if ((m = path.match(/^\/rest\/api\/3\/workflowscheme\/project\?projectId=(\d+)$/))) {
+      const s = Object.values(db.schemes).find((x) => x.projects.includes(m[1]));
+      const { projects, ...scheme } = s;
+      return reply(200, { values: [{ projectIds: projects, workflowScheme: scheme }] });
+    }
+    if ((m = path.match(/^\/rest\/api\/3\/workflowscheme\/(\d+)\/projectUsages$/))) {
+      return reply(200, { workflowSchemeId: m[1], projects: { values: db.schemes[m[1]].projects.map((id) => ({ id })) } });
+    }
+    if (path === '/rest/api/3/workflows' && method === 'POST') {
+      const list = Object.values(db.workflows).filter((w) => (body.workflowNames || []).includes(w.name) || (body.workflowIds || []).includes(w.id));
+      return reply(200, { statuses: clone(STATUSES), workflows: clone(list) });
+    }
+    if ((m = path.match(/^\/rest\/api\/3\/workflow\/([^/]+)\/workflowSchemes$/))) {
+      return reply(200, { workflowSchemes: { values: (db.workflowSchemes[m[1]] || []).map((id) => ({ id })) } });
+    }
+    if (path === '/rest/api/3/workflows/update' && method === 'POST') {
+      for (const w of body.workflows) {
+        const cur = db.workflows[w.id];
+        if (!cur) return reply(400, { errorMessages: ['unknown workflow'] });
+        if (cur.version.versionNumber !== w.version.versionNumber) return reply(409, { errorMessages: ['stale version'] });
+        db.workflows[w.id] = { ...clone(w), version: { versionNumber: cur.version.versionNumber + 1, id: cur.version.id } };
+      }
+      return reply(200, { workflows: body.workflows });
+    }
+    if ((m = path.match(/^\/rest\/api\/3\/workflows\/search\?.*startAt=(\d+)/))) {
+      const all = Object.values(db.workflows);
+      const start = Number(m[1]);
+      const page = clone(all.slice(start, start + 2)); // small pages to exercise paging
+      return reply(200, { values: page, startAt: start, isLast: start + 2 >= all.length });
+    }
+    return reply(404, { path });
+  };
+  return { requester, db, calls };
+}
