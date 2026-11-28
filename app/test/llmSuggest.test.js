@@ -204,6 +204,11 @@ describe('plan pin (3a)', () => {
     expect(d._logs.some((l) => l.evt === 'seed_mismatch')).toBe(true);
   });
 
+  it('kill switch off on a seeded item: every label says rules, never AI', async () => {
+    const r = await run(deps({ env: {} }), { plan });
+    expect(Object.values(r.suggestions).filter(Boolean).every((s) => s.source === 'rules')).toBe(true);
+  });
+
   it('guardrail 1: without a plan, the raw AI suggestion is returned even when it differs from the rules', async () => {
     const off = { requirements: [{ id: 'c1', type: 'linkedDoc', titleContains: 'documentation' }] };
     const r = await run(deps({ chat: async () => reply(off) }));

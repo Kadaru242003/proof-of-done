@@ -27,6 +27,11 @@ describe('applyPin', () => {
     expect(r.mismatches).toEqual(['b']);
   });
 
+  it('never labels a rule suggestion as AI, even when it matches the plan (rules mode, AI off)', () => {
+    const rulesOnly = { a: { type: 'checkRecorded', name: 'Load test', source: 'rules' } };
+    expect(applyPin(rulesOnly, plan).suggestions.a.source).toBe('rules');
+  });
+
   it('leaves criteria the plan does not cover untouched', () => {
     const extra = { ...ai, c: { type: 'noOpenBlocker', source: 'ai' } };
     expect(applyPin(extra, plan).suggestions.c).toEqual({ type: 'noOpenBlocker', source: 'ai' });

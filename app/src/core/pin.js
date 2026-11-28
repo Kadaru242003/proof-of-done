@@ -19,7 +19,8 @@ export function applyPin(aiSuggestions, plan) {
   for (const [id, ai] of Object.entries(aiSuggestions)) {
     const planned = plan[id];
     if (!planned) { suggestions[id] = ai; continue; }
-    if (same(ai, planned)) { suggestions[id] = { ...strip(ai), source: 'ai' }; continue; }
+    // A match keeps its real origin: AI only if it really came from the AI, rules otherwise.
+    if (same(ai, planned)) { suggestions[id] = { ...strip(ai), source: ai?.source === 'ai' ? 'ai' : 'rules' }; continue; }
     suggestions[id] = { ...strip(planned), source: 'rules' };
     mismatches.push(id);
   }
