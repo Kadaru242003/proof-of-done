@@ -1,5 +1,5 @@
 // In-memory Jira, just enough for the seed. Records every call.
-export function makeFakeJira({ existingProjects = {}, failOnIssueNumber = null } = {}) {
+export function makeFakeJira({ existingProjects = {}, failOnIssueNumber = null, reservedKeys = [], reservedNames = [] } = {}) {
   const db = { projects: { ...existingProjects }, projectProps: {}, issues: {}, issueProps: {}, remote: {}, links: [], comments: {}, counters: {} };
   const calls = [];
   let created = 0;
@@ -10,6 +10,17 @@ export function makeFakeJira({ existingProjects = {}, failOnIssueNumber = null }
     const body = init.body ? JSON.parse(init.body) : undefined;
     calls.push({ method, path, body });
     let m;
+    if ((m = path.match(/^\/rest\/api\/3\/projectvalidate\/key\?key=([A-Z]+)$/))) {
+      const taken = db.projects[m[1]] || reservedKeys.includes(m[1]);
+      return reply(200, { errorMessages: [], errors: taken ? { projectKey: 'in use' } : {} });
+    }
+    if ((m = path.match(/^\/rest\/api\/3\/projectvalidate\/validProjectName\?name=(.+)$/))) {
+      const base = decodeURIComponent(m[1]);
+      const used = new Set([...reservedNames, ...Object.values(db.projects).map((p) => p.name)]);
+      let name = base; let n = 1;
+      while (used.has(name)) { n += 1; name = `${base} ${n}`; }
+      return reply(200, name);
+    }
     if ((m = path.match(/^\/rest\/api\/3\/project\/([A-Z]+)\/properties\/(.+)$/))) {
       const k = `${m[1]}:${m[2]}`;
       if (method === 'PUT') { db.projectProps[k] = body; return reply(200, {}); }
@@ -19,8 +30,10 @@ export function makeFakeJira({ existingProjects = {}, failOnIssueNumber = null }
       return db.projects[m[1]] ? reply(200, db.projects[m[1]]) : reply(404, {});
     }
     if (path === '/rest/api/3/project' && method === 'POST') {
-      if (db.projects[body.key]) return reply(400, { errors: { projectKey: 'taken' } });
-      db.projects[body.key] = { key: body.key, id: String(10000 + Object.keys(db.projects).length) };
+      if (db.projects[body.key] || reservedKeys.includes(body.key)) return reply(400, { errorMessages: [], errors: { projectKey: 'taken' } });
+      const names = new Set([...reservedNames, ...Object.values(db.projects).map((p) => p.name)]);
+      if (names.has(body.name)) return reply(400, { errorMessages: [], errors: { projectName: 'A project with that name already exists.' } });
+      db.projects[body.key] = { key: body.key, name: body.name, id: String(10000 + Object.keys(db.projects).length) };
       return reply(201, db.projects[body.key]);
     }
     if (path === '/rest/api/3/issue' && method === 'POST') {

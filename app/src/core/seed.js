@@ -36,9 +36,19 @@ async function findOrCreateProject(jira, leadAccountId) {
       continue; // key taken by a project we did not create
     }
     if (p.status !== 404) throw new Error(`Jira ${p.status} looking up project ${key}`);
-    await jira.must('/rest/api/3/project', 'POST', {
-      key, name: 'Proof of Done Demo', projectTypeKey: 'software', projectTemplateKey: TEMPLATE, leadAccountId,
+    // Jira reserves keys and names of projects in the trash. Ask before creating.
+    const keyCheck = await jira.call(`/rest/api/3/projectvalidate/key?key=${key}`);
+    if (keyCheck.ok && keyCheck.json?.errors?.projectKey) continue;
+    const nameCheck = await jira.call(`/rest/api/3/projectvalidate/validProjectName?name=${encodeURIComponent('Proof of Done Demo')}`);
+    const name = nameCheck.ok && typeof nameCheck.json === 'string' ? nameCheck.json : `Proof of Done Demo ${key}`;
+    const made = await jira.call('/rest/api/3/project', 'POST', {
+      key, name, projectTypeKey: 'software', projectTemplateKey: TEMPLATE, leadAccountId,
     });
+    if (made.status === 400 && made.json?.errors?.projectKey) continue;
+    if (!made.ok) {
+      const why = [...(made.json?.errorMessages || []), ...Object.values(made.json?.errors || {})].join(' ') || 'no details';
+      throw new Error(`Jira ${made.status} creating project ${key}: ${why}`);
+    }
     const state = { version: SEED_VERSION, complete: false, helpers: {}, items: {} };
     await jira.must(`/rest/api/3/project/${key}/properties/${PROJECT_PROP}`, 'PUT', state);
     return { key, state, created: true };

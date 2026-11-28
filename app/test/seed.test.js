@@ -43,6 +43,28 @@ describe('runSeed', () => {
     expect(Object.keys(jira.db.issues).every((k) => k.startsWith('PODEMO-'))).toBe(true);
   });
 
+  it('falls back to PODEMO when POD is reserved by a project in the trash', async () => {
+    const jira = makeFakeJira({ reservedKeys: ['POD'] });
+    const r = await runSeed({ requester: jira.requester, lock: makeLock(), leadAccountId: 'u1' });
+    expect(r.project).toBe('PODEMO');
+  });
+
+  it('picks a free project name when the trash still holds "Proof of Done Demo"', async () => {
+    const jira = makeFakeJira({ reservedKeys: ['POD'], reservedNames: ['Proof of Done Demo'] });
+    const r = await runSeed({ requester: jira.requester, lock: makeLock(), leadAccountId: 'u1' });
+    expect(r.project).toBe('PODEMO');
+    expect(jira.db.projects.PODEMO.name).toBe('Proof of Done Demo 2');
+  });
+
+  it('shows Jira\'s own message when project creation fails for another reason', async () => {
+    const jira = makeFakeJira();
+    const real = jira.requester;
+    const failing = async (path, init) => (path === '/rest/api/3/project' && init.method === 'POST'
+      ? { ok: false, status: 400, text: async () => JSON.stringify({ errorMessages: ['Template not found'], errors: {} }) }
+      : real(path, init));
+    await expect(runSeed({ requester: failing, lock: makeLock(), leadAccountId: 'u1' })).rejects.toThrow('Template not found');
+  });
+
   it('resumes after a failure without duplicating anything', async () => {
     const jira = makeFakeJira({ failOnIssueNumber: 5 });
     const lock = makeLock();
