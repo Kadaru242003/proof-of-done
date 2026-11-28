@@ -48,9 +48,16 @@ modules:
           type: string
           required: true
           description: The Jira work item key, for example POD-3
+  consumer:
+    - key: seed-consumer
+      queue: seed-queue
+      function: seedWorker
   function:
     - key: resolver
       handler: index.handler
+    - key: seedWorker
+      handler: worker.run
+      timeoutSeconds: 900
     - key: validate
       handler: validator.validate
     - key: getVerdictAction

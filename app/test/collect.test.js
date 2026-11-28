@@ -52,8 +52,27 @@ describe('collect', () => {
     const { requester, calls } = fakeJira();
     const withField = { ...store, getRequirements: async () => ({ abc: { type: 'fieldSet', fieldId: 'customfield_10500' } }) };
     const r = await collect('POD-1', { requester, store: withField });
-    expect(calls[0].path).toContain('customfield_10500');
+    expect(calls.some((c) => String(c.path).includes('fields=customfield_10500'))).toBe(true);
     expect(r.evidence.fields).toEqual({ customfield_10500: true });
+    const plain = fakeJira();
+    await collect('POD-1', { requester: plain.requester, store });
+    expect(plain.calls.some((c) => String(c.path).includes('customfield_10500'))).toBe(false);
+  });
+
+  it('reads requirements and checks from issue properties when no store is given', async () => {
+    const { requester } = fakeJira();
+    const withProps = async (path, init) => {
+      const res = await requester(path, init);
+      if (String(path).startsWith('/rest/api/3/issue/POD-1?')) {
+        const body = await res.json();
+        return { ok: true, status: 200, json: async () => ({ ...body, properties: { 'proof-of-done-checks': fx.checkRecords } }) };
+      }
+      return res;
+    };
+    const a = await collect('POD-1', { requester: withProps });
+    const b = await collect('POD-1', { requester: fakeJira().requester, store });
+    expect(a.evidence.checks).toEqual(b.evidence.checks);
+    expect(a.hash).toBe(b.hash);
   });
 
   it('fails loudly on a Jira error instead of guessing', async () => {

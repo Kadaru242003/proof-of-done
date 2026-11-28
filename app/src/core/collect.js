@@ -40,17 +40,27 @@ async function resolutionsOf(requester, keys) {
   return out;
 }
 
-// store: { getRequirements(key), getChecks(key) }
-export async function collect(issueKey, { requester, store }) {
-  const requirements = (await store.getRequirements(issueKey)) || {};
-  const checkRecords = (await store.getChecks(issueKey)) || [];
-  const fields = [...BASE_FIELDS, ...requiredFieldIds(requirements)].join(',');
-  const [issue, remotelinks, changelog, statusCategories] = await Promise.all([
-    getJson(requester, `/rest/api/3/issue/${encodeURIComponent(issueKey)}?fields=${fields}`),
-    getJson(requester, `/rest/api/3/issue/${encodeURIComponent(issueKey)}/remotelink`),
+// Requirements and check records live in Jira issue properties, so they survive app reinstalls.
+export const PROP_REQUIREMENTS = 'proof-of-done-requirements';
+export const PROP_CHECKS = 'proof-of-done-checks';
+
+// store (optional, tests): { getRequirements(key), getChecks(key) } overrides the issue properties.
+export async function collect(issueKey, { requester, store } = {}) {
+  const key = encodeURIComponent(issueKey);
+  const [first, remotelinks, changelog, statusCategories] = await Promise.all([
+    getJson(requester, `/rest/api/3/issue/${key}?fields=${BASE_FIELDS.join(',')}&properties=${PROP_REQUIREMENTS},${PROP_CHECKS}`),
+    getJson(requester, `/rest/api/3/issue/${key}/remotelink`),
     allChangelog(requester, issueKey),
     statusCategoriesOf(requester),
   ]);
+  const requirements = (store ? await store.getRequirements(issueKey) : first.properties?.[PROP_REQUIREMENTS]) || {};
+  const checkRecords = (store ? await store.getChecks(issueKey) : first.properties?.[PROP_CHECKS]) || [];
+  const extra = requiredFieldIds(requirements).filter((f) => !BASE_FIELDS.includes(f));
+  let issue = first;
+  if (extra.length) {
+    const more = await getJson(requester, `/rest/api/3/issue/${key}?fields=${extra.join(',')}`);
+    issue = { ...first, fields: { ...first.fields, ...more.fields } };
+  }
   const linkedKeys = [...new Set((issue.fields?.issuelinks || []).map((l) => (l.outwardIssue || l.inwardIssue)?.key).filter(Boolean))].sort();
   const linkedResolutions = await resolutionsOf(requester, linkedKeys);
   const criteria = parseCriteria(issue.fields?.description);
