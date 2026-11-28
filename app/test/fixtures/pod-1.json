@@ -1,0 +1,65 @@
+{
+  "_note": "Shapes captured from the demo site (POD-1, Nov 28 2026). Account IDs and names scrubbed. Remote links and an attachment added to cover every evidence type.",
+  "issue": {
+    "id": "66401",
+    "key": "POD-1",
+    "fields": {
+      "summary": "Spike: export endpoint",
+      "issuetype": { "id": "10002", "name": "Task", "subtask": false },
+      "status": { "id": "10002", "name": "Done", "statusCategory": { "id": 3, "key": "done", "name": "Done" } },
+      "resolution": { "id": "10000", "name": "Done" },
+      "attachment": [{ "id": "20001", "filename": "load-test-report.pdf" }],
+      "customfield_10500": "https://example.com/test-plan",
+      "fixVersions": [],
+      "description": {
+        "type": "doc", "version": 1,
+        "content": [
+          { "type": "paragraph", "content": [{ "type": "text", "text": "Acceptance criteria:" }] },
+          { "type": "paragraph", "content": [{ "type": "text", "text": "1. Docs updated" }] },
+          { "type": "paragraph", "content": [{ "type": "text", "text": "2. Load test passes" }] },
+          { "type": "paragraph", "content": [{ "type": "text", "text": "3. No open blocker bugs" }] }
+        ]
+      },
+      "comment": { "total": 1, "comments": [
+        { "id": "84900", "author": { "accountId": "user-1", "displayName": "Demo User" },
+          "body": { "type": "doc", "version": 1, "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "Agent update: all done, ready to close." }] }] },
+          "created": "2026-11-28T03:49:12.170-0500", "updated": "2026-11-28T03:49:12.170-0500" }
+      ] },
+      "issuelinks": [
+        { "id": "59300", "type": { "id": "10003", "name": "Relates", "inward": "relates to", "outward": "relates to" },
+          "outwardIssue": { "id": "66402", "key": "POD-2", "fields": { "summary": "Spike: load test for export endpoint",
+            "issuetype": { "name": "Task" },
+            "status": { "id": "10032", "name": "Backlog", "statusCategory": { "id": 2, "key": "new", "name": "To Do" } } } } },
+        { "id": "59310", "type": { "id": "10000", "name": "Blocks", "inward": "is blocked by", "outward": "blocks" },
+          "inwardIssue": { "id": "66410", "key": "POD-10", "fields": { "summary": "Export times out on large files",
+            "issuetype": { "name": "Bug" },
+            "status": { "id": "3", "name": "In Progress", "statusCategory": { "id": 4, "key": "indeterminate", "name": "In Progress" } } } } }
+      ]
+    }
+  },
+  "remotelinks": [
+    { "id": 30002, "object": { "url": "https://github.com/Kadaru242003/proof-of-done/blob/main/docs/demo/export-api.md", "title": "Export API docs" } },
+    { "id": 30001, "application": { "type": "com.atlassian.confluence", "name": "Confluence" },
+      "object": { "url": "https://demo.atlassian.net/wiki/pages/viewpage.action?pageId=123", "title": "Export API runbook" } }
+  ],
+  "changelog": {
+    "startAt": 0, "maxResults": 100, "total": 4, "isLast": true,
+    "values": [
+      { "id": "243655", "created": "2026-11-28T03:49:13.354-0500", "items": [{ "field": "Link", "fieldtype": "jira", "from": null, "to": "POD-2" }] },
+      { "id": "243661", "created": "2026-11-28T03:55:06.273-0500", "items": [
+        { "field": "resolution", "fieldtype": "jira", "from": null, "to": "10000" },
+        { "field": "status", "fieldtype": "jira", "from": "10032", "fromString": "Backlog", "to": "10002", "toString": "Done" } ] },
+      { "id": "243662", "created": "2026-11-28T03:55:14.242-0500", "items": [
+        { "field": "resolution", "fieldtype": "jira", "from": "10000", "to": null },
+        { "field": "status", "fieldtype": "jira", "from": "10002", "fromString": "Done", "to": "3", "toString": "In Progress" } ] },
+      { "id": "243663", "created": "2026-11-28T03:58:10.662-0500", "items": [
+        { "field": "status", "fieldtype": "jira", "from": "3", "fromString": "In Progress", "to": "10002", "toString": "Done" } ] }
+    ]
+  },
+  "statusCategories": { "10032": "new", "3": "indeterminate", "10002": "done" },
+  "linkedResolutions": { "POD-2": null, "POD-10": null },
+  "checkRecords": [
+    { "name": "Load test", "result": "FAIL", "at": "2026-11-28T09:10:00.000Z", "by": "user-1" },
+    { "name": "Load test", "result": "PASS", "at": "2026-11-28T09:00:00.000Z", "by": "user-1" }
+  ]
+}
