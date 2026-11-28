@@ -2,7 +2,7 @@
 
 Goal: every work item with acceptance criteria gets a repeatable verdict (verified, unverified or contradicted) with a plain-language explanation, after a human accepts evidence requirements in one click.
 
-Status: draft for approval (written Nov 28). Original dates Dec 3 to Dec 6; we are ahead, so it starts when approved.
+Status: approved Nov 28. Dates: Nov 28 to Dec 2.
 
 ## 0. Changes folded in from Spec 1 review
 
@@ -55,6 +55,14 @@ Explanation: generated from the result by fixed templates, for example "Contradi
 - Public wording: "Forge LLMs, Atlassian-hosted". The model provider is never named.
 - Needs before turning on: a payment method in your Developer Space (your step).
 
+## 3a. Seeded outcomes never depend on model output (approved Nov 28)
+- Seeded criteria are worded so each maps to exactly one requirement type. CI fails if a rules suggestion for any seeded criterion differs from the plan.
+- The seed stores each seeded item's planned requirements in the PODEMO project property. For seeded items only, every AI suggestion is compared with the plan: a match is shown as "AI suggested"; a mismatch is replaced by the planned requirement, shown as "Rule suggested", and logged as seed_mismatch. Accepted requirements, and so verdicts, are identical on every site.
+- A live check script (run on the developer's site, not in CI) runs AI suggestions on all 7 items several times and reports the agreement rate. Below 100%, the criterion gets reworded before the video is recorded.
+- Guardrail 1: the pin applies only to items listed in the PODEMO seed property, never to any other issue. A test proves a non-seeded issue always gets the raw AI suggestion.
+- Guardrail 2: target 100% AI agreement on seeded items before recording, so the video shows "AI suggested" on every line. The pin is a safety net for judges, not something the demo relies on.
+- Testing instructions disclose: "On the seeded demo items, suggestions are checked against the scenario plan so the demo is repeatable."
+
 ## 4. Stored verdicts
 
 - App storage key verdict:<issue key> holds: evidence hash, verdict, per-criterion results, explanation, rules version, computed-at.
@@ -93,3 +101,9 @@ The Done gate using stored verdicts, human override, attaching the gate to the P
 1. Approve this spec, or list changes.
 2. Optional, irreversible: permanently delete the trashed spike project so PODEMO can be named "Proof of Done Demo".
 3. Add a payment method to the Developer Space before the LLM part is switched on.
+
+## Progress (Nov 28, afternoon)
+- Done and tested with mocks (125 tests): verdict engine (step 1), seed update s2 (step 2, verified live), Forge LLMs suggester with all limits and the 3a pin, Accept all, per-line edit, Record PASS/FAIL, stored verdicts, Verifier reading only current verdicts, per-site AI toggle, Reset demo.
+- Added: Reset demo on the setup page. Rewrites only the app's own issue properties on the 7 seeded items (no deletes), so verification runs and video takes start at Accept all.
+- Deferred to Spec 3: recomputing stored verdicts on Jira events. Verdicts are recomputed on panel open and Re-check; the gate will rebuild the hash itself.
+- Waiting on the payment method: live AI calls, and the live agreement check script for 3a guardrail 2.

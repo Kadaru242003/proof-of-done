@@ -1,18 +1,19 @@
 import { describe, it, expect } from 'vitest';
-import { runSeed } from '../src/core/seed';
-import { ITEMS, HELPERS } from '../src/core/seedPlan';
+import { runSeed, planFor, planForIssue, resetDemo, SeedBlockedError } from '../src/core/seed';
+import { ITEMS, HELPERS, SEED_VERSION } from '../src/core/seedPlan';
 import { parseCriteria } from '../src/core/criteria';
 import { makeFakeJira, makeLock } from './fakeJira';
 
 const issuesCreated = (calls) => calls.filter((c) => c.method === 'POST' && c.path === '/rest/api/3/issue').length;
 const TOTAL = ITEMS.length + Object.keys(HELPERS).length;
+const seed = (jira, lock = makeLock()) => runSeed({ requester: jira.requester, lock, leadAccountId: 'u1' });
 
-describe('runSeed', () => {
-  it('creates the POD project, 2 helpers and 7 items', async () => {
+describe('runSeed: project', () => {
+  it('creates PODEMO named "Proof of Done Demo" with 2 helpers and 7 items', async () => {
     const jira = makeFakeJira();
-    const r = await runSeed({ requester: jira.requester, lock: makeLock(), leadAccountId: 'u1' });
-    expect(r.status).toBe('seeded');
-    expect(r.project).toBe('POD');
+    const r = await seed(jira);
+    expect(r).toMatchObject({ status: 'seeded', project: 'PODEMO', version: SEED_VERSION });
+    expect(jira.db.projects.PODEMO.name).toBe('Proof of Done Demo');
     expect(Object.keys(r.items)).toHaveLength(7);
     expect(issuesCreated(jira.calls)).toBe(TOTAL);
   });
@@ -20,9 +21,9 @@ describe('runSeed', () => {
   it('a second click changes nothing', async () => {
     const jira = makeFakeJira();
     const lock = makeLock();
-    await runSeed({ requester: jira.requester, lock, leadAccountId: 'u1' });
+    await seed(jira, lock);
     const before = jira.calls.length;
-    const r = await runSeed({ requester: jira.requester, lock, leadAccountId: 'u1' });
+    const r = await seed(jira, lock);
     expect(r.status).toBe('already-seeded');
     expect(jira.calls.slice(before).every((c) => c.method === 'GET')).toBe(true);
   });
@@ -31,73 +32,81 @@ describe('runSeed', () => {
     const jira = makeFakeJira();
     const lock = makeLock();
     lock.hold();
-    const r = await runSeed({ requester: jira.requester, lock, leadAccountId: 'u1' });
-    expect(r.status).toBe('running');
+    expect((await seed(jira, lock)).status).toBe('running');
     expect(jira.calls).toHaveLength(0);
   });
 
-  it('uses PODEMO when POD belongs to another project, and never touches it', async () => {
-    const jira = makeFakeJira({ existingProjects: { POD: { key: 'POD', id: '1' } } });
-    const r = await runSeed({ requester: jira.requester, lock: makeLock(), leadAccountId: 'u1' });
-    expect(r.project).toBe('PODEMO');
-    expect(Object.keys(jira.db.issues).every((k) => k.startsWith('PODEMO-'))).toBe(true);
+  it('stops clearly when PODEMO belongs to someone else, and never touches it', async () => {
+    const jira = makeFakeJira({ existingProjects: { PODEMO: { key: 'PODEMO', name: 'Other team', id: '1' } } });
+    await expect(seed(jira)).rejects.toThrow(SeedBlockedError);
+    expect(Object.keys(jira.db.issues)).toHaveLength(0);
   });
 
-  it('falls back to PODEMO when POD is reserved by a project in the trash', async () => {
-    const jira = makeFakeJira({ reservedKeys: ['POD'] });
-    const r = await runSeed({ requester: jira.requester, lock: makeLock(), leadAccountId: 'u1' });
-    expect(r.project).toBe('PODEMO');
+  it('stops clearly when the key is reserved by a trashed project', async () => {
+    const jira = makeFakeJira({ reservedKeys: ['PODEMO'] });
+    await expect(seed(jira)).rejects.toThrow(/key PODEMO is reserved/);
   });
 
-  it('picks a free project name when the trash still holds "Proof of Done Demo"', async () => {
-    const jira = makeFakeJira({ reservedKeys: ['POD'], reservedNames: ['Proof of Done Demo'] });
-    const r = await runSeed({ requester: jira.requester, lock: makeLock(), leadAccountId: 'u1' });
-    expect(r.project).toBe('PODEMO');
-    expect(jira.db.projects.PODEMO.name).toBe('Proof of Done Demo 2');
+  it('stops clearly when the name is taken, and never falls back to another name', async () => {
+    const jira = makeFakeJira({ reservedNames: ['Proof of Done Demo'] });
+    await expect(seed(jira)).rejects.toThrow(/name "Proof of Done Demo" is used/);
+    expect(jira.db.projects.PODEMO).toBeUndefined();
   });
 
-  it('shows Jira\'s own message when project creation fails for another reason', async () => {
-    const jira = makeFakeJira();
-    const real = jira.requester;
-    const failing = async (path, init) => (path === '/rest/api/3/project' && init.method === 'POST'
-      ? { ok: false, status: 400, text: async () => JSON.stringify({ errorMessages: ['Template not found'], errors: {} }) }
-      : real(path, init));
-    await expect(runSeed({ requester: failing, lock: makeLock(), leadAccountId: 'u1' })).rejects.toThrow('Template not found');
+  it('renames an existing demo project once the name is free', async () => {
+    const jira = makeFakeJira({
+      existingProjects: { PODEMO: { key: 'PODEMO', name: 'Proof of Done Demo 2', id: '1' } },
+      projectProps: { 'PODEMO:proof-of-done-seed': { version: SEED_VERSION, complete: true, helpers: {}, items: {}, plan: {} } },
+    });
+    const r = await seed(jira);
+    expect(r).toMatchObject({ status: 'already-seeded', renamed: true });
+    expect(jira.db.projects.PODEMO.name).toBe('Proof of Done Demo');
+  });
+
+  it('keeps the old name and says why when the name is still taken', async () => {
+    const jira = makeFakeJira({
+      existingProjects: { PODEMO: { key: 'PODEMO', name: 'Proof of Done Demo 2', id: '1' } },
+      projectProps: { 'PODEMO:proof-of-done-seed': { version: SEED_VERSION, complete: true, helpers: {}, items: {}, plan: {} } },
+      reservedNames: ['Proof of Done Demo'],
+    });
+    const r = await seed(jira);
+    expect(r.renamed).toBe(false);
+    expect(r.nameNote).toMatch(/keeps the name "Proof of Done Demo 2"/);
   });
 
   it('resumes after a failure without duplicating anything', async () => {
     const jira = makeFakeJira({ failOnIssueNumber: 5 });
     const lock = makeLock();
-    await expect(runSeed({ requester: jira.requester, lock, leadAccountId: 'u1' })).rejects.toThrow('Jira 500');
-    const r = await runSeed({ requester: jira.requester, lock, leadAccountId: 'u1' });
+    await expect(seed(jira, lock)).rejects.toThrow('Jira 500');
+    const r = await seed(jira, lock);
     expect(r.status).toBe('resumed');
     expect(Object.keys(jira.db.issues)).toHaveLength(TOTAL);
   });
+});
 
+describe('runSeed: content', () => {
   it('writes descriptions the parser reads back exactly', async () => {
     const jira = makeFakeJira();
-    const r = await runSeed({ requester: jira.requester, lock: makeLock(), leadAccountId: 'u1' });
+    const r = await seed(jira);
     for (const item of ITEMS) {
-      const issue = jira.db.issues[r.items[item.ref]];
-      expect(parseCriteria(issue.fields.description).map((c) => c.text)).toEqual(item.criteria);
+      expect(parseCriteria(jira.db.issues[r.items[item.ref]].fields.description).map((c) => c.text)).toEqual(item.criteria);
     }
   });
 
-  it('links docs as web links, resolves the QA helper, leaves the blocker open, links the blocker as blocking', async () => {
+  it('links docs on github.io as web links; QA helper resolved; blocker open and blocking', async () => {
     const jira = makeFakeJira();
-    const r = await runSeed({ requester: jira.requester, lock: makeLock(), leadAccountId: 'u1' });
+    const r = await seed(jira);
     const docs = jira.db.remote[r.items.verified];
-    expect(docs[0].object.url).toMatch(/^https:\/\/github\.com\/Kadaru242003\/proof-of-done\/blob\/main\/docs\/demo\//);
+    expect(docs[0].object.url).toBe('https://kadaru242003.github.io/proof-of-done/demo/saved-cards-docs.html');
     expect(docs[0].application).toBeUndefined();
     expect(jira.db.issues[r.helpers.qaTask].status).toBe('Done');
     expect(jira.db.issues[r.helpers.invoiceBlocker].status).toBe('To Do');
-    const block = jira.db.links.find((l) => l.type.name === 'Blocks');
-    expect(block).toEqual({ type: { name: 'Blocks' }, inwardIssue: { key: r.helpers.invoiceBlocker }, outwardIssue: { key: r.items.openBlocker } });
+    expect(jira.db.links.find((l) => l.type.name === 'Blocks')).toEqual({ type: { name: 'Blocks' }, inwardIssue: { key: r.helpers.invoiceBlocker }, outwardIssue: { key: r.items.openBlocker } });
   });
 
   it('stores check records as issue properties with fixed timestamps', async () => {
     const jira = makeFakeJira();
-    const r = await runSeed({ requester: jira.requester, lock: makeLock(), leadAccountId: 'u1' });
+    const r = await seed(jira);
     const checks = jira.db.issueProps[`${r.items.failAfterPass}:proof-of-done-checks`];
     expect(checks.map((c) => c.result)).toEqual(['PASS', 'FAIL']);
     expect(checks[0].at).toBe('2026-12-01T09:00:00.000Z');
@@ -105,7 +114,66 @@ describe('runSeed', () => {
 
   it('never writes accepted requirements: the demo starts at Accept all', async () => {
     const jira = makeFakeJira();
-    await runSeed({ requester: jira.requester, lock: makeLock(), leadAccountId: 'u1' });
+    await seed(jira);
     expect(Object.keys(jira.db.issueProps).some((k) => k.endsWith(':proof-of-done-requirements'))).toBe(false);
+  });
+
+  it('stores the plan for each seeded item, keyed by the IDs the app computes', async () => {
+    const jira = makeFakeJira();
+    const r = await seed(jira);
+    const state = jira.db.projectProps['PODEMO:proof-of-done-seed'];
+    for (const item of ITEMS) {
+      const ids = parseCriteria(jira.db.issues[r.items[item.ref]].fields.description).map((c) => c.id);
+      expect(Object.keys(state.plan[r.items[item.ref]]).sort()).toEqual([...ids].sort());
+    }
+  });
+});
+
+describe('runSeed: upgrade from s1', () => {
+  it('moves doc links to github.io in place and adds the plan, with no new items', async () => {
+    const jira = makeFakeJira();
+    await seed(jira);
+    const state = jira.db.projectProps['PODEMO:proof-of-done-seed'];
+    // Pretend this site was seeded by s1: old links, no plan.
+    state.version = 's1';
+    state.plan = {};
+    for (const list of Object.values(jira.db.remote)) for (const l of list) l.object.url = 'https://github.com/old';
+    const before = issuesCreated(jira.calls);
+    const r = await seed(jira);
+    expect(r.status).toBe('upgraded');
+    expect(issuesCreated(jira.calls)).toBe(before);
+    const all = Object.values(jira.db.remote).flat();
+    expect(all.every((l) => l.object.url.startsWith('https://kadaru242003.github.io/'))).toBe(true);
+    expect(all).toHaveLength(ITEMS.reduce((n, i) => n + i.docs.length, 0));
+    expect(Object.keys(jira.db.projectProps['PODEMO:proof-of-done-seed'].plan)).toHaveLength(7);
+  });
+});
+
+describe('planForIssue (guardrail 1)', () => {
+  it('returns a plan only for seeded PODEMO items', async () => {
+    const jira = makeFakeJira();
+    const r = await seed(jira);
+    expect(await planForIssue(jira.requester, r.items.mixed)).toEqual(planFor(ITEMS.find((i) => i.ref === 'mixed')));
+    expect(await planForIssue(jira.requester, 'PODEMO-999')).toBeNull();
+    expect(await planForIssue(jira.requester, 'PLAT-12')).toBeNull();
+  });
+});
+
+describe('resetDemo', () => {
+  it('restores seeded requirements and checks with writes only, never deletes', async () => {
+    const jira = makeFakeJira();
+    const r = await seed(jira);
+    const k = r.items.failAfterPass;
+    jira.db.issueProps[`${k}:proof-of-done-requirements`] = { x: { type: 'noOpenBlocker' } };
+    jira.db.issueProps[`${k}:proof-of-done-checks`] = [{ name: 'Load test', result: 'PASS', at: '2026-12-09T00:00:00.000Z', by: 'u' }];
+    const before = jira.calls.length;
+    await resetDemo({ requester: jira.requester });
+    expect(jira.db.issueProps[`${k}:proof-of-done-requirements`]).toEqual({});
+    expect(jira.db.issueProps[`${k}:proof-of-done-checks`].map((c) => c.result)).toEqual(['PASS', 'FAIL']);
+    expect(jira.calls.slice(before).some((c) => c.method === 'DELETE')).toBe(false);
+  });
+
+  it('refuses when there is no demo data', async () => {
+    await expect(resetDemo({ requester: makeFakeJira().requester })).rejects.toThrow('Create the demo data first');
   });
 });

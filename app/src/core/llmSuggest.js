@@ -1,0 +1,154 @@
+// AI suggester with every approved limit. All side effects are injected, so tests use mocks only.
+// Order of checks: kill switch, per-site toggle, cache, daily cap, call. Any miss falls back to rules.
+// What is sent: the work item summary and the criterion texts. Nothing else.
+import { hashOf } from './canonical';
+import { suggestAll } from './suggest';
+import { applyPin } from './pin';
+
+export const PROMPT_VERSION = 'p1';
+export const DAILY_CAP = 30;
+export const MONTHLY_CAP = 200;
+export const MAX_OUTPUT_TOKENS = 400;
+export const FALLBACK_MODEL = 'claude-haiku-5-5';
+
+const TYPES = ['linkedDoc', 'checkRecorded', 'noOpenBlocker', 'linkedIssueResolved', 'fieldSet', 'attachment'];
+
+const SYSTEM = [
+  'You map Jira acceptance criteria to evidence requirements. Reply with JSON only, no prose.',
+  'Allowed requirement types and their fields:',
+  '- linkedDoc { titleContains }: a linked document whose title contains this text. Use one short lowercase word from the criterion, such as "docs", "runbook" or "spec".',
+  '- checkRecorded { name }: a recorded PASS for a named check. name is the criterion text without a trailing verb such as "passes" or "signed off".',
+  '- noOpenBlocker {}: nothing open blocks the work item.',
+  '- linkedIssueResolved { linkType }: a linked work item of this link type is done. Use "Relates" unless the criterion names another type.',
+  '- fieldSet { fieldId }: a Jira field has a value.',
+  '- attachment { namePattern }: an attachment name matches this regular expression.',
+  'Reply exactly as: {"requirements":[{"id":"<criterion id>","type":"<type>", ...fields}]}',
+  'Give exactly one requirement per criterion id. If none fits, use {"id":"...","type":null}.',
+].join('\n');
+
+export function buildPrompt(summary, criteria) {
+  const lines = criteria.map((c) => `${c.id}: ${c.text}`).join('\n');
+  return [
+    { role: 'system', content: SYSTEM },
+    { role: 'user', content: `Work item: ${summary || '(no summary)'}\nCriteria:\n${lines}` },
+  ];
+}
+
+const short = (v, max) => typeof v === 'string' && v.trim().length > 0 && v.trim().length <= max;
+
+// Returns a clean requirement (only the allowed fields) or null.
+export function validateRequirement(r) {
+  if (!r || !TYPES.includes(r.type)) return null;
+  switch (r.type) {
+    case 'linkedDoc': return short(r.titleContains, 60) ? { type: r.type, titleContains: r.titleContains.trim().toLowerCase() } : null;
+    case 'checkRecorded': return short(r.name, 60) ? { type: r.type, name: r.name.trim() } : null;
+    case 'noOpenBlocker': return { type: r.type };
+    case 'linkedIssueResolved': return short(r.linkType, 40) ? { type: r.type, linkType: r.linkType.trim() } : null;
+    case 'fieldSet': return typeof r.fieldId === 'string' && /^[A-Za-z0-9_]{1,60}$/.test(r.fieldId) ? { type: r.type, fieldId: r.fieldId } : null;
+    case 'attachment': {
+      if (!short(r.namePattern, 60)) return null;
+      try { new RegExp(r.namePattern); } catch { return null; }
+      return { type: r.type, namePattern: r.namePattern };
+    }
+    default: return null;
+  }
+}
+
+function textOf(response) {
+  const content = response?.choices?.[0]?.message?.content;
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) return content.map((p) => p?.text || '').join('');
+  return '';
+}
+
+// Parses the model reply into { [criterionId]: requirement | null }. Unknown IDs are ignored.
+export function parseReply(text, criteria) {
+  const out = Object.fromEntries(criteria.map((c) => [c.id, null]));
+  const cleaned = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  let parsed;
+  try { parsed = JSON.parse(cleaned); } catch { return out; }
+  for (const r of Array.isArray(parsed?.requirements) ? parsed.requirements : []) {
+    if (r && typeof r.id === 'string' && r.id in out && out[r.id] === null) out[r.id] = validateRequirement(r);
+  }
+  return out;
+}
+
+export function pickModel(list) {
+  const haiku = (list?.models || []).filter((m) => m.status === 'active' && m.class === 'haiku');
+  if (!haiku.length) return FALLBACK_MODEL;
+  haiku.sort((a, b) => (a.pricing?.outputCreditsPerMillionTokens ?? 1e9) - (b.pricing?.outputCreditsPerMillionTokens ?? 1e9) || a.model.localeCompare(b.model));
+  return haiku[0].model;
+}
+
+const withSource = (map, source) => Object.fromEntries(Object.entries(map).map(([k, v]) => [k, v ? { ...v, source } : null]));
+
+/**
+ * deps:
+ *   env          { LLM_ENABLED }               global kill switch (off unless "true")
+ *   settings     { get(): Promise<{ llmEnabled?: boolean }> }   per-site toggle (on unless false)
+ *   cache        { get(key), set(key, value) }
+ *   counter      { get(day), increment(day) }  calls made today on this site
+ *   monthly      { get(month), increment(month) }  calls made this month on this site ('YYYY-MM')
+ *   chat(prompt), list()                       Forge LLMs
+ *   log(object)                                one line per decision, never work item text
+ *   siteId, today ('YYYY-MM-DD')
+ * plan: planned requirements for a seeded PODEMO item, or null for every other issue.
+ */
+export async function suggestRequirements({ summary, criteria, plan = null }, deps) {
+  const rules = withSource(suggestAll(criteria), 'rules');
+  const finish = (suggestions, meta) => {
+    const pinned = applyPin(suggestions, plan);
+    if (pinned.mismatches.length) deps.log({ evt: 'seed_mismatch', site: deps.siteId, criteria: pinned.mismatches.length });
+    return { suggestions: pinned.suggestions, meta: { ...meta, mismatches: pinned.mismatches.length } };
+  };
+  const fallback = (reason, extra = {}) => {
+    deps.log({ evt: 'llm', site: deps.siteId, mode: 'rules', reason, ...extra });
+    return finish(rules, { mode: 'rules', reason });
+  };
+
+  if (!criteria.length) return { suggestions: {}, meta: { mode: 'none', reason: 'no-criteria', mismatches: 0 } };
+  if (String(deps.env?.LLM_ENABLED || '').toLowerCase() !== 'true') return fallback('kill-switch');
+  const settings = (await deps.settings.get()) || {};
+  if (settings.llmEnabled === false) return fallback('site-off');
+
+  const key = `llm:cache:${hashOf({ v: PROMPT_VERSION, summary: summary || '', criteria: criteria.map((c) => [c.id, c.text]) })}`;
+  const cached = await deps.cache.get(key);
+  if (cached) {
+    deps.log({ evt: 'llm', site: deps.siteId, mode: 'ai', cached: true });
+    return finish(mergeWithRules(cached, rules), { mode: 'ai', reason: 'cache' });
+  }
+
+  const month = deps.today.slice(0, 7);
+  const usedMonth = (await deps.monthly.get(month)) || 0;
+  if (usedMonth >= MONTHLY_CAP) return fallback('monthly-cap', { monthUsed: usedMonth, monthCap: MONTHLY_CAP });
+  const used = (await deps.counter.get(deps.today)) || 0;
+  if (used >= DAILY_CAP) return fallback('cap', { capUsed: used, cap: DAILY_CAP });
+  // Count the attempt before calling, so failed calls also count toward both limits.
+  await deps.counter.increment(deps.today);
+  await deps.monthly.increment(month);
+
+  let response;
+  let model = FALLBACK_MODEL;
+  try {
+    try { model = pickModel(await deps.list()); } catch { model = FALLBACK_MODEL; }
+    response = await deps.chat({ model, messages: buildPrompt(summary, criteria), temperature: 0, max_completion_tokens: MAX_OUTPUT_TOKENS });
+  } catch (e) {
+    return fallback('error', { capUsed: used + 1, cap: DAILY_CAP, error: String(e?.name || 'Error') });
+  }
+  const ai = parseReply(textOf(response), criteria);
+  const valid = Object.values(ai).filter(Boolean).length;
+  deps.log({
+    evt: 'llm', site: deps.siteId, mode: 'ai', cached: false, model,
+    inTokens: response?.usage?.input_tokens ?? null, outTokens: response?.usage?.output_tokens ?? null,
+    capUsed: used + 1, cap: DAILY_CAP, monthUsed: usedMonth + 1, monthCap: MONTHLY_CAP, valid, total: criteria.length,
+  });
+  if (valid > 0) await deps.cache.set(key, ai);
+  return finish(mergeWithRules(ai, rules), { mode: valid ? 'ai' : 'rules', reason: valid ? 'call' : 'invalid-reply' });
+}
+
+// Valid AI suggestions win; anything missing or invalid uses the rule suggestion for that criterion.
+function mergeWithRules(ai, rules) {
+  const out = {};
+  for (const id of Object.keys(rules)) out[id] = ai[id] ? { ...ai[id], source: 'ai' } : rules[id];
+  return out;
+}

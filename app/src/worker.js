@@ -1,5 +1,5 @@
 // Background seed worker. Runs from the seed queue, so it is not limited by UI call timeouts.
-import { runSeed } from './core/seed';
+import { runSeed, SeedBlockedError } from './core/seed';
 import { asAppRequester, seedLock, seedResults } from './forge/adapters';
 
 export const run = async (event) => {
@@ -12,7 +12,8 @@ export const run = async (event) => {
     await seedResults.set({ ...result, ms: Date.now() - started, at: new Date().toISOString() });
     console.log(JSON.stringify({ evt: 'seed', status: result.status, project: result.project, ms: Date.now() - started }));
   } catch (e) {
-    await seedResults.set({ status: 'failed', error: String(e?.message || e), ms: Date.now() - started, at: new Date().toISOString() });
+    const blocked = e instanceof SeedBlockedError; // instanceof survives minified class names
+    await seedResults.set({ status: blocked ? 'blocked' : 'failed', error: String(e?.message || e), ms: Date.now() - started, at: new Date().toISOString() });
     console.error(JSON.stringify({ evt: 'seed_failed', message: String(e?.message || e) }));
   }
 };

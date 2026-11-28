@@ -26,3 +26,40 @@ export const seedResults = {
   get: () => kvs.get(SEED_RESULT),
   set: (value) => kvs.set(SEED_RESULT, value),
 };
+
+// Stored verdicts, one per work item. Recomputed only when the evidence hash changes.
+export const verdictStore = {
+  get: (issueKey) => kvs.get(`verdict:${issueKey}`),
+  set: (issueKey, value) => kvs.set(`verdict:${issueKey}`, value),
+};
+
+// Per-site settings. The LLM is on for a site unless an admin turns it off on the setup page.
+export const settingsStore = {
+  get: async () => (await kvs.get('settings')) || {},
+  set: async (patch) => kvs.set('settings', { ...((await kvs.get('settings')) || {}), ...patch }),
+};
+
+export const llmCache = {
+  get: (key) => kvs.get(key),
+  set: (key, value) => kvs.set(key, value),
+};
+
+// Calls per site per UTC day. Each day's counter expires after 2 days.
+export const llmCounter = {
+  get: async (day) => (await kvs.get(`llm:count:${day}`)) || 0,
+  increment: async (day) => {
+    const n = ((await kvs.get(`llm:count:${day}`)) || 0) + 1;
+    await kvs.set(`llm:count:${day}`, n, { ttl: { value: 2, unit: 'DAYS' } });
+    return n;
+  },
+};
+
+// Calls per site per UTC month. Each month's counter expires after 40 days.
+export const llmMonthly = {
+  get: async (month) => (await kvs.get(`llm:month:${month}`)) || 0,
+  increment: async (month) => {
+    const n = ((await kvs.get(`llm:month:${month}`)) || 0) + 1;
+    await kvs.set(`llm:month:${month}`, n, { ttl: { value: 40, unit: 'DAYS' } });
+    return n;
+  },
+};

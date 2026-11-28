@@ -1,4 +1,8 @@
 modules:
+  llm:
+    - key: pod-llm
+      model:
+        - claude
   jira:issuePanel:
     - key: pod-panel
       resource: panel

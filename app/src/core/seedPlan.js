@@ -4,8 +4,12 @@
 //   unverified   anything else: missing or not-yet-recorded evidence
 // Comments are never evidence. Item "agentClaim" has a "done" comment and stays unverified.
 
-export const DOCS_BASE = 'https://github.com/Kadaru242003/proof-of-done/blob/main/docs/demo/';
-export const SEED_VERSION = 's1';
+// Served by GitHub Pages from docs/. github.io links render as plain web links in Jira (checked Nov 28).
+export const DOCS_BASE = 'https://kadaru242003.github.io/proof-of-done/demo/';
+export const docUrl = (file) => DOCS_BASE + file.replace(/\.md$/, '.html');
+export const SEED_VERSION = 's2';
+export const PROJECT_KEY = 'PODEMO';
+export const PROJECT_NAME = 'Proof of Done Demo';
 
 // Fixed timestamps keep check-record order identical on every site.
 const T = (h, m = 0) => `2026-12-01T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00.000Z`;

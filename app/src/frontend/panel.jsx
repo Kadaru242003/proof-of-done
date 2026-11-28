@@ -1,48 +1,141 @@
 import React, { useEffect, useState } from 'react';
-import ForgeReconciler, { Stack, Text, Heading, Lozenge, Inline, Button, SectionMessage, useProductContext } from '@forge/react';
-import { invoke } from '@forge/bridge';
+import ForgeReconciler, {
+  Stack, Inline, Text, Heading, Lozenge, Button, SectionMessage, Select, Textfield, Spinner, useProductContext,
+} from '@forge/react';
+import { invoke, rovo } from '@forge/bridge';
 import { describeRequirement, describeLinkSource } from '../core/describe';
 
-// Spec 1 panel: read-only. Shows what the app sees. Verdicts and Accept all arrive in Spec 2.
+const VERDICT_LOOK = {
+  verified: { appearance: 'success', label: 'Verified' },
+  contradicted: { appearance: 'removed', label: 'Contradicted' },
+  unverified: { appearance: 'moved', label: 'Unverified' },
+  'no-criteria': { appearance: 'default', label: 'No criteria' },
+};
+const STATUS_LOOK = {
+  met: { appearance: 'success', label: 'met' },
+  contradicted: { appearance: 'removed', label: 'contradicted' },
+  unverified: { appearance: 'moved', label: 'missing' },
+  'needs-requirement': { appearance: 'default', label: 'no requirement' },
+};
+const TYPE_OPTIONS = [
+  { label: 'Linked doc (title contains)', value: 'linkedDoc', field: 'titleContains' },
+  { label: 'Check recorded as PASS (name)', value: 'checkRecorded', field: 'name' },
+  { label: 'No open blocker', value: 'noOpenBlocker', field: null },
+  { label: 'Linked item resolved (link type)', value: 'linkedIssueResolved', field: 'linkType' },
+  { label: 'Field has a value (field ID)', value: 'fieldSet', field: 'fieldId' },
+  { label: 'Attachment (name pattern)', value: 'attachment', field: 'namePattern' },
+];
+
+const Editor = ({ initial, onSave, onCancel }) => {
+  const [type, setType] = useState(TYPE_OPTIONS.find((o) => o.value === initial?.type) || TYPE_OPTIONS[0]);
+  const [param, setParam] = useState(initial && type.field ? initial[type.field] || '' : '');
+  return (
+    <Stack space="space.075">
+      <Select options={TYPE_OPTIONS} value={type} onChange={(o) => { setType(o); setParam(''); }} />
+      {type.field && <Textfield placeholder={type.label} defaultValue={param} onChange={(e) => setParam(e?.target?.value ?? e)} />}
+      <Inline space="space.100">
+        <Button appearance="primary" onClick={() => onSave(type.field ? { type: type.value, [type.field]: param } : { type: type.value })}>Save</Button>
+        <Button onClick={onCancel}>Cancel</Button>
+      </Inline>
+    </Stack>
+  );
+};
+
 const App = () => {
   const context = useProductContext();
   const issueKey = context?.extension?.issue?.key;
   const [state, setState] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(null);
   const [error, setError] = useState(null);
 
-  const load = async () => {
-    if (!issueKey) return;
+  const run = async (fn) => {
+    setBusy(true);
     setError(null);
-    try { setState(await invoke('getState', { issueKey })); } catch (e) { setError(String(e)); }
+    try { setState(await fn()); } catch (e) { setError(String(e?.message || e)); } finally { setBusy(false); }
   };
-  useEffect(() => { load(); }, [issueKey]);
+  const load = () => run(() => invoke('getState', { issueKey }));
+  useEffect(() => { if (issueKey) load(); }, [issueKey]);
 
-  if (error) return <SectionMessage appearance="error">{error}</SectionMessage>;
-  if (!state) return <Text>Reading evidence...</Text>;
-  if (state.error) return <Text>{state.error}</Text>;
-  if (!state.criteria.length) return <Text>No "Acceptance criteria" section found in the description.</Text>;
+  if (error && !state) return <SectionMessage appearance="error">{error}</SectionMessage>;
+  if (!state) return <Inline space="space.100"><Spinner size="small" /><Text>Reading evidence...</Text></Inline>;
+  if (!state.criteria.length) {
+    return <Text>No "Acceptance criteria" section in the description. Add one with a numbered or bulleted list, then click Re-check.</Text>;
+  }
 
-  const ev = state.evidence;
+  const pending = state.criteria.filter((c) => !state.accepted[c.id]);
+  const resultOf = (id) => state.verdict.results.find((r) => r.id === id);
+  const v = VERDICT_LOOK[state.verdict.verdict] || VERDICT_LOOK.unverified;
+  const acceptAll = () => {
+    const requirements = Object.fromEntries(pending.filter((c) => state.suggestions[c.id]).map((c) => [c.id, state.suggestions[c.id]]));
+    // Optimistic: show them as accepted at once, then replace with the saved state.
+    setState({ ...state, accepted: { ...state.accepted, ...requirements } });
+    run(() => invoke('acceptAll', { issueKey, requirements }));
+  };
+  const saveEdit = (id, requirement) => { setEditing(null); run(() => invoke('acceptAll', { issueKey, requirements: { [id]: requirement } })); };
+  const record = (name, result) => run(() => invoke('recordCheck', { issueKey, name, result }));
+  const ask = () => rovo.open({ type: 'forge', agentKey: 'pod-verifier', agentName: 'Verifier', prompt: `Why is ${issueKey} ${state.verdict.verdict}?` })
+    .catch(() => setError('Could not open Rovo Chat on this site.'));
+
   return (
-    <Stack space="space.150">
+    <Stack space="space.200">
+      <Inline space="space.100" alignBlock="center">
+        <Lozenge appearance={v.appearance} isBold>{v.label}</Lozenge>
+        {busy && <Spinner size="small" />}
+      </Inline>
+      <Text>{state.verdict.explanation.split('\n')[0]}</Text>
+      {error && <SectionMessage appearance="error">{error}</SectionMessage>}
+
+      {pending.length > 0 && (
+        <SectionMessage appearance="information">
+          <Stack space="space.100">
+            <Text>Suggested evidence for {pending.length} {pending.length === 1 ? 'criterion' : 'criteria'}. Review, then accept.</Text>
+            <Button appearance="primary" isDisabled={busy} onClick={acceptAll}>Accept all</Button>
+          </Stack>
+        </SectionMessage>
+      )}
+
       <Heading as="h4">Acceptance criteria</Heading>
-      {state.criteria.map((c) => (
-        <Stack key={c.id} space="space.050">
-          <Text>{c.text}</Text>
-          <Inline space="space.100">
-            <Lozenge appearance={state.accepted[c.id] ? 'success' : 'default'}>{state.accepted[c.id] ? 'accepted' : 'suggested'}</Lozenge>
-            <Text>{describeRequirement(state.accepted[c.id] || state.suggestions[c.id])}</Text>
-          </Inline>
-        </Stack>
-      ))}
+      {state.criteria.map((c) => {
+        const acc = state.accepted[c.id];
+        const sug = state.suggestions[c.id];
+        const res = resultOf(c.id);
+        const look = STATUS_LOOK[res?.status] || STATUS_LOOK['needs-requirement'];
+        return (
+          <Stack key={c.id} space="space.050">
+            <Inline space="space.100" alignBlock="center">
+              <Lozenge appearance={look.appearance}>{look.label}</Lozenge>
+              <Text>{c.text}</Text>
+            </Inline>
+            {editing === c.id ? (
+              <Editor initial={acc || sug} onSave={(r) => saveEdit(c.id, r)} onCancel={() => setEditing(null)} />
+            ) : (
+              <Inline space="space.100" alignBlock="center">
+                <Text>{describeRequirement(acc || sug)}</Text>
+                {!acc && sug && <Lozenge>{sug.source === 'ai' ? 'AI suggested' : 'Rule suggested'}</Lozenge>}
+                <Button appearance="subtle" onClick={() => setEditing(c.id)}>Edit</Button>
+              </Inline>
+            )}
+            {acc && res?.status !== 'met' && <Text>{res?.reason}</Text>}
+            {acc?.type === 'checkRecorded' && (
+              <Inline space="space.100">
+                <Button appearance="subtle" isDisabled={busy} onClick={() => record(acc.name, 'PASS')}>Record PASS</Button>
+                <Button appearance="subtle" isDisabled={busy} onClick={() => record(acc.name, 'FAIL')}>Record FAIL</Button>
+              </Inline>
+            )}
+          </Stack>
+        );
+      })}
+
       <Heading as="h4">Evidence found</Heading>
-      <Text>Linked docs: {ev.remoteLinks.length ? ev.remoteLinks.map((l) => `${l.title} (${describeLinkSource(l)})`).join('; ') : 'none'}</Text>
-      <Text>Linked items: {ev.issueLinks.length ? ev.issueLinks.map((l) => `${l.relation} ${l.otherKey} (${l.otherStatusCategory})`).join('; ') : 'none'}</Text>
-      <Text>Checks: {ev.checks.length ? ev.checks.map((c) => `${c.name} ${c.result}`).join('; ') : 'none'}</Text>
-      <Text>Started: {ev.startedAt || 'not started'}</Text>
-      <Inline space="space.100">
-        <Text>Evidence hash: {state.hash.slice(0, 12)}</Text>
-        <Button onClick={load}>Re-check</Button>
+      <Text>Linked docs: {state.evidence.remoteLinks.length ? state.evidence.remoteLinks.map((l) => `${l.title}, ${describeLinkSource(l)}`).join('; ') : 'none'}</Text>
+      <Text>Linked items: {state.evidence.issueLinks.length ? state.evidence.issueLinks.map((l) => `${l.relation} ${l.otherKey}`).join('; ') : 'none'}</Text>
+      <Text>Checks: {state.evidence.checks.length ? state.evidence.checks.map((c) => `${c.name} ${c.result}`).join('; ') : 'none'}</Text>
+
+      <Inline space="space.100" alignBlock="center">
+        <Button isDisabled={busy} onClick={load}>Re-check</Button>
+        <Button onClick={ask}>Ask Verifier</Button>
+        <Text>Evidence {state.verdict.hash.slice(0, 8)}</Text>
       </Inline>
     </Stack>
   );
