@@ -5,7 +5,7 @@ import { hashOf } from './canonical';
 import { suggestAll } from './suggest';
 import { applyPin } from './pin';
 
-export const PROMPT_VERSION = 'p1';
+export const PROMPT_VERSION = 'p2';
 export const DAILY_CAP = 30;
 export const MONTHLY_CAP = 200;
 export const MAX_OUTPUT_TOKENS = 400;
@@ -22,9 +22,40 @@ const SYSTEM = [
   '- linkedIssueResolved { linkType }: a linked work item of this link type is done. Use "Relates" unless the criterion names another type.',
   '- fieldSet { fieldId }: a Jira field has a value.',
   '- attachment { namePattern }: an attachment name matches this regular expression.',
-  'Reply exactly as: {"requirements":[{"id":"<criterion id>","type":"<type>", ...fields}]}',
-  'Give exactly one requirement per criterion id. If none fits, use {"id":"...","type":null}.',
+  'Call the set_requirements tool once, with exactly one entry per criterion id. If no type fits, use type "none".',
+  'Do not write any other text.',
 ].join('\n');
+
+// Structured output: the model fills this schema instead of writing free text, so replies stay short.
+export const TOOL = {
+  type: 'function',
+  function: {
+    name: 'set_requirements',
+    description: 'Set one evidence requirement for each acceptance criterion.',
+    parameters: {
+      type: 'object',
+      properties: {
+        requirements: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string' },
+              type: { type: 'string', enum: [...TYPES, 'none'] },
+              titleContains: { type: 'string' },
+              name: { type: 'string' },
+              linkType: { type: 'string' },
+              fieldId: { type: 'string' },
+              namePattern: { type: 'string' },
+            },
+            required: ['id', 'type'],
+          },
+        },
+      },
+      required: ['requirements'],
+    },
+  },
+};
 
 export function buildPrompt(summary, criteria) {
   const lines = criteria.map((c) => `${c.id}: ${c.text}`).join('\n');
@@ -55,7 +86,14 @@ export function validateRequirement(r) {
 }
 
 function textOf(response) {
-  const content = response?.choices?.[0]?.message?.content;
+  const message = response?.choices?.[0]?.message;
+  // Preferred: the structured tool call.
+  const call = (message?.tool_calls || []).find((c) => c?.function?.name === 'set_requirements');
+  if (call) {
+    const args = call.function.arguments;
+    return typeof args === 'string' ? args : JSON.stringify(args || {});
+  }
+  const content = message?.content;
   if (typeof content === 'string') return content;
   if (Array.isArray(content)) return content.map((p) => p?.text || '').join('');
   return '';
@@ -131,14 +169,18 @@ export async function suggestRequirements({ summary, criteria, plan = null }, de
   let model = FALLBACK_MODEL;
   try {
     try { model = pickModel(await deps.list()); } catch { model = FALLBACK_MODEL; }
-    response = await deps.chat({ model, messages: buildPrompt(summary, criteria), temperature: 0, max_completion_tokens: MAX_OUTPUT_TOKENS });
+    response = await deps.chat({
+      model, messages: buildPrompt(summary, criteria), temperature: 0, max_completion_tokens: MAX_OUTPUT_TOKENS,
+      tools: [TOOL], tool_choice: { type: 'function', function: { name: 'set_requirements' } },
+    });
   } catch (e) {
     return fallback('error', { capUsed: used + 1, cap: DAILY_CAP, error: String(e?.name || 'Error') });
   }
   const ai = parseReply(textOf(response), criteria);
   const valid = Object.values(ai).filter(Boolean).length;
   deps.log({
-    evt: 'llm', site: deps.siteId, mode: 'ai', cached: false, model,
+    evt: 'llm', site: deps.siteId, mode: valid ? 'ai' : 'rules', cached: false, model,
+    finish: response?.choices?.[0]?.finish_reason || null,
     inTokens: response?.usage?.input_tokens ?? null, outTokens: response?.usage?.output_tokens ?? null,
     capUsed: used + 1, cap: DAILY_CAP, monthUsed: usedMonth + 1, monthCap: MONTHLY_CAP, valid, total: criteria.length,
   });

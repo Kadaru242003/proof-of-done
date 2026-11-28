@@ -7,6 +7,7 @@ const criteria = [
   { id: 'c3', text: 'Feels fast' },
 ];
 const reply = (obj, usage = { input_tokens: 120, output_tokens: 40 }) => ({ choices: [{ message: { role: 'assistant', content: typeof obj === 'string' ? obj : JSON.stringify(obj) } }], usage });
+const toolReply = (args, finish = 'tool_calls') => ({ choices: [{ finish_reason: finish, message: { role: 'assistant', content: '', tool_calls: [{ id: 't1', type: 'function', index: 0, function: { name: 'set_requirements', arguments: args } }] } }], usage: { input_tokens: 450, output_tokens: 90 } });
 const good = { requirements: [
   { id: 'c1', type: 'linkedDoc', titleContains: 'docs' },
   { id: 'c2', type: 'checkRecorded', name: 'Load test' },
@@ -164,6 +165,33 @@ describe('output handling', () => {
   it('accepts content given as text parts', async () => {
     const d = deps({ chat: async () => ({ choices: [{ message: { content: [{ type: 'text', text: JSON.stringify(good) }] } }] }) });
     expect((await run(d)).suggestions.c2.source).toBe('ai');
+  });
+});
+
+describe('structured tool output', () => {
+  it('asks for the set_requirements tool and reads its arguments (object form)', async () => {
+    const d = deps({ chat: async (p) => { d._calls.push(p); return toolReply(good); } });
+    const r = await run(d);
+    expect(d._calls[0].tool_choice).toEqual({ type: 'function', function: { name: 'set_requirements' } });
+    expect(d._calls[0].tools[0].function.name).toBe('set_requirements');
+    expect(r.suggestions.c2).toEqual({ type: 'checkRecorded', name: 'Load test', source: 'ai' });
+  });
+
+  it('reads tool arguments given as a JSON string', async () => {
+    const r = await run(deps({ chat: async () => toolReply(JSON.stringify(good)) }));
+    expect(r.suggestions.c1.source).toBe('ai');
+  });
+
+  it('a cut-off reply (the bug seen live: 400 tokens, valid 0) falls back to rules and is logged as such', async () => {
+    const d = deps({ chat: async () => ({ choices: [{ finish_reason: 'length', message: { content: '{"requirements":[{"id":"c1","type":"linkedD' } }], usage: { input_tokens: 453, output_tokens: 400 } }) });
+    const r = await run(d);
+    expect(r.meta.reason).toBe('invalid-reply');
+    expect(d._logs[0]).toMatchObject({ mode: 'rules', finish: 'length', valid: 0, outTokens: 400 });
+  });
+
+  it('type "none" from the model means no suggestion for that criterion (rules then apply)', async () => {
+    const r = await run(deps({ chat: async () => toolReply({ requirements: [{ id: 'c3', type: 'none' }] }) }));
+    expect(r.suggestions.c3).toBeNull();
   });
 });
 
