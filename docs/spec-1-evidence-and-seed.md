@@ -15,12 +15,12 @@ Dates: Mon Nov 30 to Wed Dec 2. Checkpoint 2.
    - check records from app storage (name, result, at, by)
    - the time the item first entered the In Progress status category, from the changelog
 4. Snapshot and hash. Canonical JSON with sorted keys. Includes rules version, criteria, accepted requirements, and evidence items. Excludes status and any computed-at time.
-5. Requirement types stored per criterion (data model only in this spec; the evaluator is Spec 2): linkedPage(titleContains), linkedIssueResolved(linkType), checkRecorded(name), fieldSet(fieldId), attachment(namePattern), noOpenBlocker.
+5. Requirement types stored per criterion (data model only in this spec; the evaluator is Spec 2): linkedDoc(titleContains), linkedIssueResolved(linkType), checkRecorded(name), fieldSet(fieldId), attachment(namePattern), noOpenBlocker.
 6. Seed scenario, idempotent:
    - Creates the company-managed POD project if it does not exist (falls back to PODX if POD is taken by something else), marks it with a project property, and never creates twice.
    - Creates 7 work items, each with acceptance criteria and NO accepted requirements (so the demo shows Accept all):
      a. all evidence present (will verify)
-     b. docs link missing (unverified)
+     b. docs link missing (unverified). This is the demo item: it waits for a real Confluence page, linked live with Jira's "Link Confluence page" action, then Re-check flips it to verified
      c. load test PASS then a newer FAIL (contradicted)
      d. agent-style "done, ready to close" comment and no evidence (unverified)
      e. linked Bug that blocks it is still open (contradicted)
@@ -29,6 +29,12 @@ Dates: Mon Nov 30 to Wed Dec 2. Checkpoint 2.
    - Check records are written to app storage by the seed.
    - Button disabled while running; a second click reports "already seeded".
 7. Rule-based suggester for the seeded criteria wording, so the demo works with the LLM switched off. (The LLM suggester is Spec 2.)
+
+## Linked doc rules (approved Nov 28)
+- Requirement type name in code, UI and write-up: "Linked doc" (a Confluence page or web link whose title matches).
+- Each linked doc shows its real source. "Confluence page" only when Jira stores the link with the Confluence application type. Everything else shows as "Web link" with its domain.
+- Seeded links point to public pages in this repo (docs/demo/) and always show as "Web link". They are never labeled or described as Confluence pages, in the UI or in any public material.
+- The repo goes public before the Dec 14 to 15 clean-install test, after a check that no secrets or tokens are in its history.
 
 ## Out of scope
 Verdict evaluator, panel UI, Accept all, gate, override, Verifier agent, LLM calls. Those are Specs 2 and 3.
