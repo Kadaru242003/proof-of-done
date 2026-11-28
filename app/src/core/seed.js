@@ -186,19 +186,118 @@ export async function planForIssue(requester, issueKey) {
   return (prop.ok && prop.json?.value?.plan?.[issueKey]) || null;
 }
 
-// Puts the 7 seeded items back to their seeded state: no accepted requirements, original check records.
-// Only the app's own issue properties are rewritten (never deleted). Work items, links and comments are untouched.
+// Puts the 7 seeded items back to their full seeded starting state, for repeat demo takes.
+// Touches only the 7 seeded PODEMO items. Per item: app properties, summary and description, status back to
+// Backlog, web links not created by the seed removed, issue links not created by the seed removed when both
+// ends are in PODEMO, and missing seeded links put back. Anything it cannot or will not undo is reported
+// item by item, so the page never says "reset" when it was not.
+export const BACKLOG = 'Backlog';
+const seededGlobalIds = (item) => new Set(item.docs.map((d) => `proof-of-done-seed:${item.ref}:${d.file}`));
+
+function expectedLinks(item, helpers) {
+  return [
+    ...(item.relates || []).map((h) => ({ type: 'Relates', other: helpers[h], body: (key) => ({ type: { name: 'Relates' }, inwardIssue: { key }, outwardIssue: { key: helpers[h] } }) })),
+    ...(item.blockedBy || []).map((h) => ({ type: 'Blocks', other: helpers[h], body: (key) => ({ type: { name: 'Blocks' }, inwardIssue: { key: helpers[h] }, outwardIssue: { key } }) })),
+  ];
+}
+
+async function resetItem(jira, item, key, helpers) {
+  const problems = [];
+  const changed = [];
+  const step = async (what, fn) => { try { await fn(); } catch (e) { problems.push(`${key}: could not ${what} (${String(e?.message || e)})`); } };
+
+  await step('reset its Proof of Done data', async () => {
+    await jira.must(`/rest/api/3/issue/${key}/properties/${PROP_REQUIREMENTS}`, 'PUT', {});
+    await jira.must(`/rest/api/3/issue/${key}/properties/${PROP_CHECKS}`, 'PUT', item.checks.map((c) => ({ ...c, by: 'seed', link: null })));
+    await jira.must(`/rest/api/3/issue/${key}/properties/${PROP_OVERRIDE}`, 'PUT', {});
+  });
+
+  let issue = null;
+  await step('read the work item', async () => {
+    issue = await jira.must(`/rest/api/3/issue/${key}?fields=summary,status,issuelinks,attachment`);
+  });
+  if (!issue) return { problems, changed };
+
+  await step('restore the summary and description', async () => {
+    await jira.must(`/rest/api/3/issue/${key}`, 'PUT', { fields: { summary: item.summary, description: descriptionFor(item) } });
+  });
+
+  // Web links: remove the ones the seed did not create, then put the seeded ones back.
+  await step('reset its web links', async () => {
+    const keep = seededGlobalIds(item);
+    const links = (await jira.must(`/rest/api/3/issue/${key}/remotelink`)) || [];
+    for (const l of links) {
+      if (keep.has(l.globalId)) continue;
+      await jira.must(`/rest/api/3/issue/${key}/remotelink/${l.id}`, 'DELETE');
+      changed.push(`${key}: removed link "${l.object?.title || l.object?.url || l.id}"`);
+    }
+    await upsertDocLinks(jira, key, item);
+  });
+
+  // Issue links: an extra link is removed only when the other end is also in PODEMO, so no other
+  // project's work item is ever changed. Links to other projects are reported instead.
+  await step('reset its issue links', async () => {
+    const expected = expectedLinks(item, helpers);
+    const found = new Set();
+    for (const l of issue.fields?.issuelinks || []) {
+      const other = (l.outwardIssue || l.inwardIssue)?.key;
+      const match = expected.find((e) => e.type === l.type?.name && e.other === other);
+      const sig = match ? `${match.type}:${match.other}` : null;
+      if (sig && !found.has(sig)) { found.add(sig); continue; }
+      if (String(other || '').startsWith(`${PROJECT_KEY}-`)) {
+        await jira.must(`/rest/api/3/issueLink/${l.id}`, 'DELETE');
+        changed.push(`${key}: removed issue link to ${other}`);
+      } else {
+        problems.push(`${key}: has a link to ${other} in another project. Proof of Done does not change other projects, so remove that link by hand.`);
+      }
+    }
+    for (const e of expected) {
+      if (found.has(`${e.type}:${e.other}`)) continue;
+      await jira.must('/rest/api/3/issueLink', 'POST', e.body(key));
+      changed.push(`${key}: put back ${e.type} link to ${e.other}`);
+    }
+  });
+
+  const attachments = issue.fields?.attachment || [];
+  if (attachments.length) {
+    problems.push(`${key}: has ${attachments.length === 1 ? 'an attachment' : `${attachments.length} attachments`} (${attachments.map((a) => a.filename).join(', ')}). Reset does not delete files. Remove ${attachments.length === 1 ? 'it' : 'them'} by hand for a clean start.`);
+  }
+
+  // Status last, so a failed step above is still reported against the right state.
+  await step(`move it back to ${BACKLOG}`, async () => {
+    if (issue.fields?.status?.name === BACKLOG) return;
+    const t = await jira.must(`/rest/api/3/issue/${key}/transitions`);
+    const back = (t.transitions || []).find((x) => x.to?.name === BACKLOG);
+    if (!back) throw new Error(`no transition to ${BACKLOG} from ${issue.fields?.status?.name}`);
+    await jira.must(`/rest/api/3/issue/${key}/transitions`, 'POST', { transition: { id: back.id } });
+    changed.push(`${key}: moved from ${issue.fields?.status?.name} to ${BACKLOG}`);
+  });
+  return { problems, changed };
+}
+
+// Helpers are not seeded items, so reset never changes them. It checks they still set up the scenario.
+async function helperProblems(jira, helpers) {
+  const out = [];
+  for (const [ref, h] of Object.entries(HELPERS)) {
+    const key = helpers[ref];
+    if (!key) continue;
+    const r = await jira.call(`/rest/api/3/issue/${key}?fields=status`);
+    if (!r.ok) { out.push(`${key} (${h.summary}) could not be read.`); continue; }
+    const done = r.json?.fields?.status?.statusCategory?.key === 'done';
+    if (h.resolve && !done) out.push(`${key} (${h.summary}) should be Done for the demo. Move it to Done by hand.`);
+    if (!h.resolve && done) out.push(`${key} (${h.summary}) should be open for the demo. Move it back to ${BACKLOG} by hand.`);
+  }
+  return out;
+}
+
 export async function resetDemo({ requester }) {
   const jira = client(requester);
   const prop = await jira.call(`/rest/api/3/project/${PROJECT_KEY}/properties/${PROJECT_PROP}`);
   if (!prop.ok || !prop.json?.value?.complete) throw new SeedBlockedError('No complete demo data found. Create the demo data first.');
-  const items = prop.json.value.items;
-  for (const item of ITEMS) {
-    const key = items[item.ref];
-    if (!key) continue;
-    await jira.must(`/rest/api/3/issue/${key}/properties/${PROP_REQUIREMENTS}`, 'PUT', {});
-    await jira.must(`/rest/api/3/issue/${key}/properties/${PROP_CHECKS}`, 'PUT', item.checks.map((c) => ({ ...c, by: 'seed', link: null })));
-    await jira.must(`/rest/api/3/issue/${key}/properties/${PROP_OVERRIDE}`, 'PUT', {});
-  }
-  return { status: 'reset', items };
+  const { items, helpers } = prop.json.value;
+  const seeded = ITEMS.filter((item) => String(items[item.ref] || '').startsWith(`${PROJECT_KEY}-`));
+  const results = await Promise.all(seeded.map((item) => resetItem(jira, item, items[item.ref], helpers)));
+  const problems = [...results.flatMap((r) => r.problems), ...(await helperProblems(jira, helpers))];
+  const changed = results.flatMap((r) => r.changed);
+  return { status: problems.length ? 'partial' : 'reset', items, problems, changed };
 }

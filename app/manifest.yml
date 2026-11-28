@@ -55,6 +55,15 @@ modules:
           type: string
           required: true
           description: The Jira work item key, for example POD-3
+  trigger:
+    - key: verdict-refresh
+      function: onJiraEvent
+      events:
+        - avi:jira:updated:issue
+        - avi:jira:created:issuelink
+        - avi:jira:deleted:issuelink
+      filter:
+        ignoreSelf: true
   consumer:
     - key: seed-consumer
       queue: seed-queue
@@ -69,6 +78,8 @@ modules:
       handler: validator.validate
     - key: getVerdictAction
       handler: rovo.getVerdictAction
+    - key: onJiraEvent
+      handler: events.onJiraEvent
 resources:
   - key: panel
     path: src/frontend/panel.jsx

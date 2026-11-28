@@ -85,9 +85,21 @@ const App = () => {
       )}
       {done && (
         <Stack space="space.100">
-          <Text>Reset puts the 7 demo items back to their starting state: no accepted requirements, the original check records and no overrides. Work items, links and comments are not changed.</Text>
-          <Button isDisabled={busy} onClick={async () => { setBusy(true); try { setResetMsg((await invoke('resetDemo')).status === 'reset' ? 'Demo items reset.' : 'Reset did not run.'); } catch (e) { setResetMsg(String(e?.message || e)); } finally { setBusy(false); } }}>Reset demo</Button>
-          {resetMsg && <Text>{resetMsg}</Text>}
+          <Text>Reset puts the 7 demo items back to their starting state: status Backlog, the seeded summary, description, links and check records, no accepted requirements and no overrides. Links and edits added during a demo are removed. Comments stay. Only the 7 demo items are changed.</Text>
+          <Button isDisabled={busy} onClick={async () => { setBusy(true); setResetMsg(null); try { setResetMsg(await invoke('resetDemo')); } catch (e) { setResetMsg({ status: 'failed', problems: [String(e?.message || e)] }); } finally { setBusy(false); } }}>{busy ? 'Resetting...' : 'Reset demo'}</Button>
+          {resetMsg?.status === 'reset' && (
+            <SectionMessage appearance="success">
+              <Text>All 7 demo items are back to their starting state.</Text>
+              {resetMsg.changed?.length > 0 && <List type="unordered">{resetMsg.changed.map((c) => <ListItem key={c}>{c}</ListItem>)}</List>}
+            </SectionMessage>
+          )}
+          {resetMsg && resetMsg.status !== 'reset' && (
+            <SectionMessage appearance="warning">
+              <Text>Reset is not complete. These need attention:</Text>
+              <List type="unordered">{(resetMsg.problems || []).map((p) => <ListItem key={p}>{p}</ListItem>)}</List>
+              {resetMsg.changed?.length > 0 && <Text>Done: {resetMsg.changed.join('; ')}</Text>}
+            </SectionMessage>
+          )}
         </Stack>
       )}
       <Heading as="h3">Done gate</Heading>

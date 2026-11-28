@@ -1,6 +1,8 @@
 // In-memory Jira, just enough for the seed. Records every call.
 export function makeFakeJira({ existingProjects = {}, projectProps = {}, failOnIssueNumber = null, reservedKeys = [], reservedNames = [] } = {}) {
-  const db = { projects: { ...existingProjects }, projectProps: { ...projectProps }, issues: {}, issueProps: {}, remote: {}, links: [], comments: {}, counters: {} };
+  const db = { projects: { ...existingProjects }, projectProps: { ...projectProps }, issues: {}, issueProps: {}, remote: {}, links: [], comments: {}, counters: {}, attachments: {} };
+  let nextId = 100;
+  const STATUS = { Backlog: 'new', 'In Progress': 'indeterminate', Done: 'done' };
   const calls = [];
   let created = 0;
   const reply = (status, body) => ({ ok: status < 300, status, text: async () => (body === undefined ? '' : JSON.stringify(body)) });
@@ -49,22 +51,44 @@ export function makeFakeJira({ existingProjects = {}, projectProps = {}, failOnI
       const p = body.fields.project.key;
       db.counters[p] = (db.counters[p] || 0) + 1;
       const key = `${p}-${db.counters[p]}`;
-      db.issues[key] = { key, fields: body.fields, status: 'To Do' };
+      db.issues[key] = { key, fields: body.fields, status: 'Backlog' };
       return reply(201, { key });
+    }
+    if ((m = path.match(/^\/rest\/api\/3\/issue\/([A-Z]+-\d+)\?/)) && method === 'GET') {
+      const i = db.issues[m[1]];
+      if (!i) return reply(404, {});
+      const issuelinks = db.links.filter((l) => l.inwardIssue.key === m[1] || l.outwardIssue.key === m[1]).map((l) => (
+        l.outwardIssue.key === m[1] ? { id: l.id, type: l.type, inwardIssue: { key: l.inwardIssue.key } } : { id: l.id, type: l.type, outwardIssue: { key: l.outwardIssue.key } }));
+      return reply(200, { key: m[1], fields: { ...i.fields, status: { name: i.status, statusCategory: { key: STATUS[i.status] } }, issuelinks, attachment: db.attachments[m[1]] || [] } });
+    }
+    if ((m = path.match(/^\/rest\/api\/3\/issue\/([A-Z]+-\d+)\/remotelink\/(\d+)$/)) && method === 'DELETE') {
+      db.remote[m[1]] = (db.remote[m[1]] || []).filter((x) => String(x.id) !== m[2]);
+      return reply(204);
+    }
+    if ((m = path.match(/^\/rest\/api\/3\/issueLink\/(\d+)$/)) && method === 'DELETE') {
+      db.links = db.links.filter((l) => String(l.id) !== m[1]);
+      return reply(204);
     }
     if ((m = path.match(/^\/rest\/api\/3\/issue\/([A-Z]+-\d+)$/)) && method === 'PUT') {
       Object.assign(db.issues[m[1]].fields, body.fields);
       return reply(204);
     }
     if ((m = path.match(/^\/rest\/api\/3\/issue\/([A-Z]+-\d+)\/transitions$/))) {
-      if (method === 'GET') return reply(200, { transitions: [{ id: '11', to: { statusCategory: { key: 'new' } } }, { id: '41', to: { statusCategory: { key: 'done' } } }] });
-      db.issues[m[1]].status = body.transition.id === '41' ? 'Done' : 'To Do';
+      if (method === 'GET') {
+        return reply(200, { transitions: [
+          { id: '11', name: 'Backlog', to: { name: 'Backlog', statusCategory: { key: 'new' } } },
+          { id: '21', name: 'In Progress', to: { name: 'In Progress', statusCategory: { key: 'indeterminate' } } },
+          { id: '41', name: 'Done', to: { name: 'Done', statusCategory: { key: 'done' } } },
+        ] });
+      }
+      db.issues[m[1]].status = { 11: 'Backlog', 21: 'In Progress', 41: 'Done' }[body.transition.id];
       return reply(204);
     }
     if ((m = path.match(/^\/rest\/api\/3\/issue\/([A-Z]+-\d+)\/remotelink$/))) {
       const list = (db.remote[m[1]] ||= []);
+      if (method === 'GET') return reply(200, list);
       const i = body.globalId ? list.findIndex((x) => x.globalId === body.globalId) : -1;
-      if (i >= 0) list[i] = body; else list.push(body);
+      if (i >= 0) list[i] = { ...body, id: list[i].id }; else list.push({ ...body, id: nextId++ });
       return reply(i >= 0 ? 200 : 201, { id: 1 });
     }
     if ((m = path.match(/^\/rest\/api\/3\/issue\/([A-Z]+-\d+)\/properties\/(.+)$/))) {
@@ -76,7 +100,7 @@ export function makeFakeJira({ existingProjects = {}, projectProps = {}, failOnI
       return reply(201, { id: '1' });
     }
     if (path === '/rest/api/3/issueLink' && method === 'POST') {
-      db.links.push(body);
+      db.links.push({ ...body, id: nextId++ });
       return reply(201);
     }
     return reply(404, { path });

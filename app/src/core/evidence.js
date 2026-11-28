@@ -83,8 +83,10 @@ export function extractEvidence({ issue, remotelinks, changelog, statusCategorie
   };
 }
 
-// The snapshot is everything a verdict may depend on. Status and computed-at time are excluded.
-export function buildSnapshot({ issueKey, criteria, requirements, evidence }) {
+// The snapshot is everything a verdict may depend on. Status and computed-at time are excluded, and so is
+// startedAt (derived from status moves, not used by any rule), so moving an item never changes its hash.
+export function buildSnapshot({ issueKey, criteria, requirements, evidence: full }) {
+  const { startedAt, ...evidence } = full; // eslint-disable-line no-unused-vars
   const reqs = {};
   for (const id of Object.keys(requirements || {}).sort()) reqs[id] = requirements[id];
   const snapshot = {

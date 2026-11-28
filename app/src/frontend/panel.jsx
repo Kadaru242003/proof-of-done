@@ -140,7 +140,7 @@ const App = () => {
           <Text>Overridden by {state.override.byName || 'a person'} on {state.override.at.slice(0, 10)} (verdict was {state.override.verdictAtTime}). Reason: {state.override.reason}</Text>
         </SectionMessage>
       )}
-      {state.override && !state.override.valid && (
+      {state.override && !state.override.valid && state.verdict.verdict !== 'verified' && (
         <SectionMessage appearance="information">
           <Text>An override was recorded on {state.override.at.slice(0, 10)}, but the evidence has changed since, so it no longer applies.</Text>
         </SectionMessage>
