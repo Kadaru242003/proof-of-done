@@ -20,7 +20,7 @@ const STATUSES = [
   { id: '10002', name: 'Done', statusCategory: 'DONE', statusReference: 's-done' },
 ];
 
-export function makeWorkflowJira({ schemeShared = false, workflowShared = false, perTypeMappings = false, otherValidators = [] } = {}) {
+export function makeWorkflowJira({ schemeShared = false, workflowShared = false, perTypeMappings = false, otherValidators = [], volatileRuleIds = false } = {}) {
   const db = {
     projects: { PODEMO: { id: '10203', key: 'PODEMO' }, MOBL: { id: '10001', key: 'MOBL' } },
     schemes: {
@@ -66,6 +66,7 @@ export function makeWorkflowJira({ schemeShared = false, workflowShared = false,
       const all = Object.values(db.workflows);
       const start = Number(m[1]);
       const page = clone(all.slice(start, start + 2)); // small pages to exercise paging
+      if (volatileRuleIds) for (const w of page) for (const t of w.transitions) for (const v of t.validators) v.id = Math.random().toString(36).slice(2);
       return reply(200, { values: page, startAt: start, isLast: start + 2 >= all.length });
     }
     return reply(404, { path });

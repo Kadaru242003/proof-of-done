@@ -102,6 +102,12 @@ export async function removeGate(requester, gateKey) {
   return { status: 'removed', removed };
 }
 
+// Some built-in workflows (seen: "Builds Workflow", "jira") return new random rule ids on every
+// read, so rule ids are left out of the fingerprint. Transition ids and rule contents stay in.
+const withoutRuleIds = (x) => (Array.isArray(x) ? x.map(withoutRuleIds)
+  : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).filter(([k]) => k !== 'id').map(([k, v]) => [k, withoutRuleIds(v)]))
+    : x);
+
 // Fingerprint of every workflow's rules except PODEMO's. Compare before and after any change.
 export async function otherWorkflowsSnapshot(requester, excludeWorkflowId) {
   const rules = [];
@@ -112,7 +118,7 @@ export async function otherWorkflowsSnapshot(requester, excludeWorkflowId) {
       if (w.id === excludeWorkflowId) continue;
       rules.push({
         id: w.id,
-        transitions: (w.transitions || []).map((t) => ({ id: t.id, validators: t.validators || [], conditions: t.conditions || null, actions: t.actions || [] })),
+        transitions: (w.transitions || []).map((t) => ({ id: t.id, validators: withoutRuleIds(t.validators || []), conditions: withoutRuleIds(t.conditions || null), actions: withoutRuleIds(t.actions || []) })),
       });
     }
     if (r.isLast !== false || !(r.values || []).length) break;

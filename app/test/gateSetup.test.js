@@ -90,6 +90,11 @@ describe('withSafetyCheck', () => {
     const r = await withSafetyCheck(j.requester, KEY, 'remove');
     expect(r.safety.unchanged).toBe(true);
   });
+  it('ignores rule ids that Jira regenerates on every read (built-in workflows do this)', async () => {
+    const j = makeWorkflowJira({ volatileRuleIds: true, otherValidators: [{ ruleKey: 'system:check-permission-validator', parameters: { permissionKey: 'CREATE_ISSUES' } }] });
+    const a = await withSafetyCheck(j.requester, KEY, 'attach');
+    expect(a.safety.unchanged).toBe(true);
+  });
   it('the snapshot notices a change to another workflow', async () => {
     const j = makeWorkflowJira();
     const before = await otherWorkflowsSnapshot(j.requester, 'wf-pod');
