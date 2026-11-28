@@ -1,0 +1,15 @@
+{
+  "name": "proof-of-done-spike",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Throwaway spike for Proof of Done (Codegeist 2026). Answers checks C2, C2b, C3, C5, C6, C7.",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@forge/api": "^8.5.1",
+    "@forge/bridge": "^7.4.0",
+    "@forge/kvs": "^2.1.3",
+    "@forge/react": "^12.6.0",
+    "@forge/resolver": "^2.0.2",
+    "react": "^18.2.0"
+  }
+}
