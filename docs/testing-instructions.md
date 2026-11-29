@@ -1,45 +1,77 @@
-# Proof of Done: testing instructions (draft)
+# Proof of Done: testing instructions
 
-Draft for the Devpost submission. The installation link is added on Dec 1, after the clean-install test on a second site.
+Draft. Remove this line at submission.
+
+Proof of Done checks that work moved to Done has real evidence behind it, whether a coding agent or a person did the work. Setup takes about 2 minutes, the short path 3 minutes, and the full walkthrough about 10.
 
 ## 1. Install
-1. Open the installation link: [added Dec 1].
+You need Jira admin rights on the site.
+1. Open the installation link: [added after the clean-install test].
 2. Choose your Jira site and accept the permissions.
 
 ## 2. Set up (about 2 minutes)
-1. In Jira, open Settings (gear icon), then Apps, then "Proof of Done setup" in the left menu.
-2. Click "Create demo data". This creates the project "Proof of Done Demo" (key PODEMO) with 7 demo work items and 2 helper items. The page updates by itself while it runs.
-3. Under "Done gate", click "Attach gate". The page confirms the gate is attached and shows "Other projects unchanged: N workflows checked". The gate is added only to the Proof of Done Demo project's workflow. If that workflow is shared with any other project, setup changes nothing and explains why.
+1. In Jira, click the gear icon at the top right, then Apps. In the left menu, under Apps, click "Proof of Done setup".
+2. Click "Create demo data". It takes about 30 seconds and the page updates by itself. This creates the project "Proof of Done Demo" (key PODEMO) with 7 demo work items (PODEMO-3 to PODEMO-9) and 2 helper items (PODEMO-1 and PODEMO-2).
+3. Under "Done gate", click "Attach gate". The page confirms it and shows "Other projects unchanged: N workflows checked". The gate is added only to the Proof of Done Demo project's workflow. If that workflow is shared with another project, setup changes nothing and explains why.
 
-## 3. Try it
-Open each item in PODEMO. In the Proof of Done panel, click "Accept all", then try to move the item to Done.
+## Opening the Proof of Done panel
+On a work item, click the Apps button under the title (the hexagon icon, next to the + button), then "Proof of Done". Do this once per work item; after that the panel stays open on that item, below Linked work items.
+If "Proof of Done" is not in the Apps list, reload the page. If it is still missing, check that the app is installed on this site (Settings, Apps, Manage apps).
 
-| Item | Scenario | What you should see |
-|---|---|---|
-| Checkout: save cards for later | All evidence present | Verified. Moves to Done. |
-| Search: results under 200 ms | Latest load test is FAIL | Contradicted. Blocked, with the reason. |
-| Billing: invoice as PDF | Open blocker bug | Contradicted. Blocked. Resolve the blocker or remove the link and the verdict updates by itself. |
-| Notifications: weekly email digest | A comment claims done | Unverified. Comments are never evidence. |
-| Login: rate limit failed attempts | No security review | Unverified. Blocked. Type a reason under Override, then it moves to Done and a comment records who and why. |
-| Export: download report as CSV | No runbook linked | Unverified. Link a page whose title contains "runbook" (a Confluence page or any web link), click Re-check, and it becomes Verified. |
-| Profile: avatar upload | Two of three criteria met | Unverified. Click Record PASS on the accessibility check to complete it. |
+## 3. The 3-minute path
+1. Search, PODEMO-5. Open the panel and click "Accept all". The verdict is Contradicted because the latest load test is FAIL. Try to move it to Done: the gate blocks it and says why.
+2. Login, PODEMO-8. Click "Accept all": Unverified, no security review. Moving to Done is blocked. Type a reason under Override and click Override. Now it moves to Done, and a comment records who overrode it and why.
+3. Export, PODEMO-4. Click "Accept all": Unverified, no runbook linked. Link a page with "runbook" in its title (see "Linking a runbook" below), click "Re-check", and it becomes Verified.
 
-"Ask Verifier" in the panel opens the Verifier agent in Rovo, which reports the stored verdict word for word.
+## 4. All seven demo items
+For each item: open the panel, click "Accept all", then try to move it to Done.
 
-## 4. Rules the gate follows
-- The gate checks only work items that have an acceptance criteria section in the description. Items without one have nothing to verify and pass; the panel shows "No acceptance criteria to verify". The two helper items in PODEMO pass for this reason.
+| Key | Item | Scenario | What you should see |
+|---|---|---|---|
+| PODEMO-3 | Checkout: save cards for later | All evidence present | Verified. Moves to Done. |
+| PODEMO-4 | Export: download report as CSV | No runbook linked | Unverified. Link a runbook, click Re-check: Verified. |
+| PODEMO-5 | Search: results under 200 ms | Latest load test is FAIL | Contradicted. Blocked, with the reason. |
+| PODEMO-6 | Notifications: weekly email digest | An agent's comment claims done | Unverified. Comments are never evidence, so the claim alone does not count. |
+| PODEMO-7 | Billing: invoice as PDF | Open blocker bug (PODEMO-2) | Contradicted. Blocked. Move PODEMO-2 to Done or remove the link, and the verdict updates by itself. |
+| PODEMO-8 | Login: rate limit failed attempts | No security review | Unverified. Blocked until someone overrides with a written reason. |
+| PODEMO-9 | Profile: avatar upload | Two of three criteria met | Unverified. Click Record PASS on the accessibility check: Verified. |
+
+"Ask Verifier" in the panel opens the Verifier agent in Rovo, which reports the stored verdict word for word. If Rovo asks which agent to use, choose Verifier.
+
+### Linking a runbook (PODEMO-4)
+If your site has Confluence:
+1. In Confluence, click Create, then Page. Title it "Export runbook", type any line of text and click Publish.
+2. On PODEMO-4, click the + button under the title, then Page, and link the existing page. Jira lists related pages; click the check mark next to "Export runbook" (or search for it).
+3. In the Proof of Done panel, click "Re-check". It shows "Export runbook, Confluence page, title confirmed by a viewer with access", and the item is Verified.
+
+Why "confirmed by a viewer with access": Jira does not show an app the titles of Confluence pages the app itself cannot open. When you open the panel, it reads the link as you, and the title you can see is saved for the verdict and the gate. Until someone who can see the page opens the panel, the panel says the title is not visible to the app yet.
+
+Without Confluence, any web page works: click + under the title, then "Add web link", enter any URL and the link text "Export runbook", then click "Re-check".
+
+## 5. Try it on your own work item
+The panel works on work items in any project, not just the demo.
+1. Open any work item and add this to its description:
+   Acceptance criteria
+   1. Docs updated
+   2. No open blocker bugs
+2. Open the Proof of Done panel and click "Re-check". It suggests evidence for each criterion. Click "Accept all" and see the verdict.
+3. The Done gate is attached only to the Proof of Done Demo project, so your own projects are never blocked. On your own items the panel reports the verdict without blocking anything.
+
+## 6. Rules the gate follows
+- The gate checks only work items that have an acceptance criteria section in the description. Items without one have nothing to verify and pass, and the panel shows "No acceptance criteria to verify". The two helper items pass for this reason.
 - If an item's acceptance criteria section is removed after its evidence was set up, the gate blocks it until the section is restored or someone overrides with a reason.
 - An override is valid only for the evidence it was given for. If the evidence changes afterwards, the gate blocks again and says the override no longer applies.
 - Recording a check or an override posts an audit comment that names the person. The app stores only the comment's ID, never account IDs or names. If an audit comment is deleted, its check record or override no longer counts.
 - If Proof of Done cannot check an item (for example Jira is unavailable), the gate blocks with a clear message. It never lets an item through silently.
+- A linked doc requirement checks that a document with the required title is linked, not its contents.
 - Verdicts come from fixed rules, so the same evidence always gives the same verdict. AI only suggests which evidence to require, and a person accepts it.
 
-## 5. Run it again
+## 7. Run it again
 On the setup page, click "Reset demo". It puts the 7 demo items back to their starting state: Backlog, the seeded text, links and check records, no accepted requirements and no overrides. Links added during your test are removed. If something cannot be reset (an attachment, a change to a helper item, a link to another project), the page lists exactly what to fix by hand.
 
-## 6. AI suggestions
-Suggestions use Forge LLMs (Atlassian-hosted). Only the work item summary, the acceptance criteria text and the names of this site's link types are sent. Limits: 30 requests a day and 200 a month per site. You can turn AI suggestions off on the setup page; rule-based suggestions are used instead.
+## 8. AI suggestions
+Suggestions use Forge LLMs (Atlassian-hosted). Only the work item summary, the acceptance criteria text and the names of this site's link types are sent. Limits: 30 requests a day and 200 a month per site. When a limit is reached, or if you turn AI suggestions off on the setup page, rule-based suggestions are used and show as "Rule suggested".
 
-## 7. Before uninstalling
+## 9. Before uninstalling
 1. On the setup page, click "Remove gate". All PODEMO items can then move to Done freely.
 2. If you already uninstalled: in Jira, open Settings, then Work items, then Workflows. Open "Software Simplified Workflow for Project PODEMO", select the Done transition, open its validators, delete "Proof of Done gate" and update the workflow. Other projects are not affected, because the gate was only ever added to this one workflow.

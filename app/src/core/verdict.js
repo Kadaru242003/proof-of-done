@@ -1,3 +1,4 @@
+import { describeLinkSource } from './describe';
 // Verdict engine. Pure and deterministic: same evidence and requirements, same verdict and same words.
 // Rules (shared with the write-up):
 //   met          the requirement's evidence is present
@@ -20,9 +21,14 @@ export function when(iso) {
 function linkedDoc(req, ev) {
   const want = String(req.titleContains || '').toLowerCase();
   const hit = ev.remoteLinks.find((l) => want && l.title.toLowerCase().includes(want));
-  return hit
-    ? { status: 'met', reason: `Linked doc "${hit.title}" (${hit.source === 'confluence' ? 'Confluence page' : `web link, ${hit.domain || 'unknown site'}`}).` }
-    : { status: 'unverified', reason: `No linked doc with "${req.titleContains}" in its title.` };
+  if (hit) return { status: 'met', reason: `Linked doc "${hit.title}" (${hit.source === 'confluence' ? describeLinkSource(hit) : `web link, ${hit.domain || 'unknown site'}`}).` };
+  const hidden = ev.remoteLinks.filter((l) => l.titleSource === 'unconfirmed').length;
+  return {
+    status: 'unverified',
+    reason: hidden
+      ? `No linked doc with "${req.titleContains}" in its title. ${hidden === 1 ? 'A linked Confluence page has a title' : `${hidden} linked Confluence pages have titles`} the app cannot see yet: open this panel as someone who can see the page.`
+      : `No linked doc with "${req.titleContains}" in its title.`,
+  };
 }
 
 function checkRecorded(req, ev) {

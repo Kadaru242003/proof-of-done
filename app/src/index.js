@@ -4,7 +4,7 @@ import { Queue } from '@forge/events';
 import { seedLock, seedResults, settingsStore } from './forge/adapters';
 import { forgeDeps } from './forge/deps';
 import { SEED_VERSION } from './core/seedPlan';
-import { getPanelState, acceptRequirements, recordCheck, recordOverride } from './core/state';
+import { getPanelState, acceptRequirements, recordCheck, recordOverride, confirmLinkTitles } from './core/state';
 import { resetDemo } from './core/seed';
 import { asAppRequester, asAdminRequester, appIds, gateLock, gateResults } from './forge/adapters';
 import { gateKeyFor, gateKeyFrom, inspectGate, withSafetyCheck } from './core/gateSetup';
@@ -23,6 +23,7 @@ const issueKeyOf = (payload) => {
 resolver.define('getState', async ({ payload, context }) => getPanelState(issueKeyOf(payload), forgeDeps(context)));
 resolver.define('acceptAll', async ({ payload, context }) => acceptRequirements(issueKeyOf(payload), payload.requirements, forgeDeps(context)));
 resolver.define('recordOverride', async ({ payload, context }) => recordOverride(issueKeyOf(payload), { reason: payload?.reason }, context.accountId, forgeDeps(context)));
+resolver.define('confirmLinkTitles', async ({ payload, context }) => confirmLinkTitles(issueKeyOf(payload), payload?.titles, forgeDeps(context)));
 resolver.define('recordCheck', async ({ payload, context }) => recordCheck(issueKeyOf(payload), payload, context.accountId, forgeDeps(context)));
 
 // Setup page: start the seed in the background. Safe to click twice.
@@ -75,7 +76,7 @@ resolver.define('gateStatus', async ({ context }) => {
     inspectGate(asAdminRequester, key).catch((e) => ({ safe: false, reason: String(e?.message || e) })),
     gateResults.get(),
   ]);
-  return { safe: info.safe, attached: Boolean(info.attached), reason: info.reason || null, transitions: info.doneTransitions || [], workflow: info.workflow?.name || null, last: last || null };
+  return { safe: info.safe, needsDemo: Boolean(info.needsDemo), attached: Boolean(info.attached), reason: info.reason || null, transitions: info.doneTransitions || [], workflow: info.workflow?.name || null, last: last || null };
 });
 const runGate = (action) => async ({ context }) => {
   if (!isSetupPage(context)) throw new Error('Only the setup page can change the gate.');

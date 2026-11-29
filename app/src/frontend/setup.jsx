@@ -1,6 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, { Button, Stack, Text, Heading, SectionMessage, List, ListItem, Toggle, Label, Inline } from '@forge/react';
 import { invoke } from '@forge/bridge';
+import { ITEMS } from '../core/seedPlan';
+
+const SUMMARY = Object.fromEntries(ITEMS.map((i) => [i.ref, i.summary]));
+const keyNum = (k) => Number(String(k).split('-')[1] || 0);
 
 const App = () => {
   const [status, setStatus] = useState(null);
@@ -42,6 +46,8 @@ const App = () => {
     setSettings({ ...settings, llmEnabled: next });
     await invoke('setLlmEnabled', { enabled: next });
   };
+  // When a seed finishes, check the gate again: the project it needs now exists.
+  useEffect(() => { if (status && !status.running) refreshGate(); }, [status?.running, status?.result?.status]);
   useEffect(() => {
     if (!status?.running) return undefined;
     const t = setInterval(refresh, 3000);
@@ -78,7 +84,7 @@ const App = () => {
           <Text>Demo data is in project {r.project}.</Text>
           {r.items && (
             <List type="unordered">
-              {Object.entries(r.items).map(([ref, key]) => <ListItem key={ref}>{key}: {ref}</ListItem>)}
+              {Object.entries(r.items).sort((a, b) => keyNum(a[1]) - keyNum(b[1])).map(([ref, key]) => <ListItem key={ref}>{key}: {SUMMARY[ref] || ref}</ListItem>)}
             </List>
           )}
         </SectionMessage>
@@ -106,8 +112,8 @@ const App = () => {
       <Text>The gate blocks moving a demo work item to Done unless its verdict is Verified or a person recorded an override with a written reason. It changes only the Proof of Done Demo project's workflow. Remove the gate before uninstalling the app, or demo items cannot move to Done.</Text>
       {gate && (
         <Stack space="space.100">
-          <Text>{gate.attached ? `Attached to: ${gate.transitions.join(', ')} in "${gate.workflow}".` : gate.safe ? 'Not attached.' : 'Not available.'}</Text>
-          {!gate.safe && gate.reason && <SectionMessage appearance="warning">{gate.reason}</SectionMessage>}
+          <Text>{gate.attached ? `Attached to: ${gate.transitions.join(', ')} in "${gate.workflow}".` : gate.safe ? 'Not attached.' : gate.needsDemo ? 'Not attached yet.' : 'Not available.'}</Text>
+          {!gate.safe && gate.reason && <SectionMessage appearance={gate.needsDemo ? 'information' : 'warning'}>{gate.reason}</SectionMessage>}
           <Inline space="space.100">
             <Button appearance="primary" isDisabled={gateBusy || !gate.safe || gate.attached} onClick={() => changeGate('attach')}>{gateBusy ? 'Working...' : 'Attach gate'}</Button>
             <Button isDisabled={gateBusy || !gate.safe || !gate.attached} onClick={() => changeGate('remove')}>Remove gate</Button>

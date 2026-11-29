@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { gateDecision, ERROR_MESSAGE, CRITERIA_REMOVED } from '../src/core/gate';
-import { getPanelState, acceptRequirements, recordCheck, recordOverride, verdictForAgent } from '../src/core/state';
+import { getPanelState, acceptRequirements, recordCheck, recordOverride, verdictForAgent, confirmLinkTitles } from '../src/core/state';
+import { remoteLinksOf } from '../src/core/evidence';
 
 const fx = JSON.parse(readFileSync(new URL('./fixtures/pod-1.json', import.meta.url), 'utf8'));
 
@@ -210,5 +211,63 @@ describe('override audit comment', () => {
     const g = await gateDecision('POD-1', w.d);
     expect(g.allow).toBe(false);
     expect(g.message).toContain('audit comment was deleted');
+  });
+});
+
+const confluenceLink = (id, title = 'Wiki Page') => ({
+  id, globalId: `appId=x&pageId=${id}`, relationship: 'Wiki Page',
+  application: { type: 'com.atlassian.confluence', name: 'System Confluence' },
+  object: { url: `https://site.atlassian.net/wiki/pages/viewpage.action?pageId=${id}`, title },
+});
+
+describe('Confluence titles the app cannot see', () => {
+  it('a placeholder title matches nothing until a viewer confirms it', () => {
+    const [l] = remoteLinksOf([confluenceLink(77)]);
+    expect(l).toMatchObject({ source: 'confluence', title: '', titleSource: 'unconfirmed' });
+    const [c] = remoteLinksOf([confluenceLink(77)], { 77: { title: 'Export runbook' } });
+    expect(c).toMatchObject({ title: 'Export runbook', titleSource: 'viewer' });
+    const [real] = remoteLinksOf([confluenceLink(78, 'Visible runbook')], { 78: { title: 'Other' } });
+    expect(real).toMatchObject({ title: 'Visible runbook', titleSource: 'link' });
+  });
+
+  async function runbookWorld() {
+    const w = world();
+    const s = await getPanelState('POD-1', w.d);
+    await acceptRequirements('POD-1', Object.fromEntries(s.criteria.map((c) => [c.id, { type: 'linkedDoc', titleContains: 'playbook' }])), w.d);
+    w.extraLinks.push(confluenceLink(77));
+    return w;
+  }
+
+  it('explains why an unconfirmed Confluence page does not count', async () => {
+    const w = await runbookWorld();
+    const s = await getPanelState('POD-1', w.d);
+    expect(s.verdict.verdict).toBe('unverified');
+    expect(s.verdict.results[0].reason).toContain('the app cannot see yet');
+  });
+
+  it('a confirmed title counts, is labelled as viewer-confirmed, and stores no account data', async () => {
+    const w = await runbookWorld();
+    const s = await confirmLinkTitles('POD-1', { 77: 'Export playbook' }, w.d);
+    expect(s.verdict.verdict).toBe('verified');
+    expect(s.verdict.results[0].reason).toBe('Linked doc "Export playbook" (Confluence page, title confirmed by a viewer with access).');
+    const saved = w.props['proof-of-done-link-titles'];
+    expect(Object.keys(saved)).toEqual(['77']);
+    expect(Object.keys(saved['77']).sort()).toEqual(['confirmedAt', 'title']);
+    expect((await gateDecision('POD-1', w.d)).allow).toBe(true);
+  });
+
+  it('ignores titles for unknown links, web links and placeholders', async () => {
+    const w = await runbookWorld();
+    w.extraLinks.push({ id: 90, object: { url: 'https://example.com', title: 'Wiki Page' } });
+    await confirmLinkTitles('POD-1', { 999: 'Export playbook', 90: 'Export playbook', 77: 'Wiki Page' }, w.d);
+    expect(w.props['proof-of-done-link-titles']).toBeUndefined();
+  });
+
+  it('a renamed page updates the saved title and the evidence', async () => {
+    const w = await runbookWorld();
+    const a = await confirmLinkTitles('POD-1', { 77: 'Export playbook' }, w.d);
+    const b = await confirmLinkTitles('POD-1', { 77: 'Export guide' }, w.d);
+    expect(b.verdict.hash).not.toBe(a.verdict.hash);
+    expect(b.verdict.verdict).toBe('unverified');
   });
 });

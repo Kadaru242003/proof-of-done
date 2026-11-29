@@ -41,7 +41,10 @@ const isOurs = (v, gateKey) => v?.ruleKey === RULE_KEY && v?.parameters?.key ===
 
 // Reads PODEMO's scheme and workflow and decides whether it is safe to change.
 export async function inspectGate(requester, gateKey) {
-  const project = await must(requester, `/rest/api/3/project/${PROJECT_KEY}`);
+  const p = await call(requester, `/rest/api/3/project/${PROJECT_KEY}`);
+  if (p.status === 404) return { safe: false, needsDemo: true, reason: 'Create the demo data first, then attach the gate.' };
+  if (!p.ok) throw new Error(`Jira ${p.status} looking up project ${PROJECT_KEY}`);
+  const project = p.json;
   const ws = await must(requester, `/rest/api/3/workflowscheme/project?projectId=${project.id}`);
   const scheme = ws?.values?.[0]?.workflowScheme;
   if (!scheme) return { safe: false, reason: `No workflow scheme found for ${PROJECT_KEY}.` };

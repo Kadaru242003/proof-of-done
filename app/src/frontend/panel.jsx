@@ -2,8 +2,11 @@ import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
   Stack, Inline, Text, Heading, Lozenge, Button, SectionMessage, Select, Textfield, Spinner, useProductContext,
 } from '@forge/react';
-import { invoke, rovo } from '@forge/bridge';
+import { invoke, rovo, requestJira } from '@forge/bridge';
 import { describeRequirement, describeLinkSource } from '../core/describe';
+
+// Dates in the viewer's own time zone.
+const day = (iso) => { try { return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }); } catch { return String(iso).slice(0, 10); } };
 
 const VERDICT_LOOK = {
   verified: { appearance: 'success', label: 'Verified' },
@@ -56,7 +59,26 @@ const App = () => {
     setError(null);
     try { setState(await fn()); } catch (e) { setError(String(e?.message || e)); } finally { setBusy(false); }
   };
-  const load = () => run(() => invoke('getState', { issueKey }));
+  // Confluence titles: Jira gives the app a placeholder for pages the app cannot see. The panel reads the
+  // links as the person viewing it, and sends titles that person can see so the app can use them.
+  const confirmTitles = async (s) => {
+    const hidden = (s?.evidence?.remoteLinks || []).filter((l) => l.source === 'confluence' && l.titleSource !== 'link');
+    if (!hidden.length) return s;
+    try {
+      const res = await requestJira(`/rest/api/3/issue/${encodeURIComponent(issueKey)}/remotelink`, { headers: { Accept: 'application/json' } });
+      if (!res.ok) return s;
+      const mine = Object.fromEntries((await res.json()).map((r) => [String(r.id), String(r.object?.title || '').trim()]));
+      const titles = {};
+      for (const l of hidden) {
+        const t = mine[l.id];
+        if (t && t !== 'Wiki Page' && t !== l.title) titles[l.id] = t;
+      }
+      return Object.keys(titles).length ? await invoke('confirmLinkTitles', { issueKey, titles }) : s;
+    } catch {
+      return s;
+    }
+  };
+  const load = () => run(async () => confirmTitles(await invoke('getState', { issueKey })));
   useEffect(() => { if (issueKey) load(); }, [issueKey]);
 
   if (error && !state) return <SectionMessage appearance="error">{error}</SectionMessage>;
@@ -83,7 +105,7 @@ const App = () => {
           <SectionMessage appearance="warning"><Text>Acceptance criteria were removed after evidence was set up. Restore them, or override with a reason. Until then, the Done gate blocks this item.</Text></SectionMessage>
           {error && <SectionMessage appearance="error">{error}</SectionMessage>}
           {state.override?.valid
-            ? <SectionMessage appearance="warning"><Text>Overridden by {state.override.byName || 'a person'} on {state.override.at.slice(0, 10)}. Reason: {state.override.reason}</Text></SectionMessage>
+            ? <SectionMessage appearance="warning"><Text>Overridden by {state.override.byName || 'a person'} on {day(state.override.at)}. Reason: {state.override.reason}</Text></SectionMessage>
             : overrideForm}
           <Button isDisabled={busy} onClick={load}>Re-check</Button>
         </Stack>
@@ -165,14 +187,14 @@ const App = () => {
 
       {state.override?.valid && (
         <SectionMessage appearance="warning">
-          <Text>Overridden by {state.override.byName || 'a person'} on {state.override.at.slice(0, 10)} (verdict was {state.override.verdictAtTime}). Reason: {state.override.reason}</Text>
+          <Text>Overridden by {state.override.byName || 'a person'} on {day(state.override.at)} (verdict was {state.override.verdictAtTime}). Reason: {state.override.reason}</Text>
         </SectionMessage>
       )}
       {state.override && !state.override.valid && state.verdict.verdict !== 'verified' && (
         <SectionMessage appearance="information">
           <Text>{state.override.whyInvalid === 'audit-comment-missing'
-            ? `An override was recorded on ${state.override.at.slice(0, 10)}, but its audit comment was deleted, so it no longer applies.`
-            : `An override was recorded on ${state.override.at.slice(0, 10)}, but the evidence has changed since, so it no longer applies.`}</Text>
+            ? `An override was recorded on ${day(state.override.at)}, but its audit comment was deleted, so it no longer applies.`
+            : `An override was recorded on ${day(state.override.at)}, but the evidence has changed since, so it no longer applies.`}</Text>
         </SectionMessage>
       )}
       {state.verdict.verdict !== 'verified' && !state.override?.valid && (

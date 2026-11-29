@@ -45,6 +45,8 @@ export const PROP_REQUIREMENTS = 'proof-of-done-requirements';
 export const PROP_CHECKS = 'proof-of-done-checks';
 // The human override is read alongside the evidence but is never part of it (not in the snapshot or hash).
 export const PROP_OVERRIDE = 'proof-of-done-override';
+// Confluence page titles confirmed by a viewer with access, keyed by remote link id. No account data.
+export const PROP_LINK_TITLES = 'proof-of-done-link-titles';
 
 // Audit comments: check records and overrides store no account IDs. Each points to a Jira comment the app
 // posted, which mentions the person. A record counts only while its comment exists. Names are read live.
@@ -76,7 +78,7 @@ const isSeeded = (c) => c?.source === 'seed' || c?.by === 'seed';
 export async function collect(issueKey, { requester, store } = {}) {
   const key = encodeURIComponent(issueKey);
   const [first, remotelinks, changelog, statusCategories] = await Promise.all([
-    getJson(requester, `/rest/api/3/issue/${key}?fields=${BASE_FIELDS.join(',')}&properties=${PROP_REQUIREMENTS},${PROP_CHECKS},${PROP_OVERRIDE}`),
+    getJson(requester, `/rest/api/3/issue/${key}?fields=${BASE_FIELDS.join(',')}&properties=${PROP_REQUIREMENTS},${PROP_CHECKS},${PROP_OVERRIDE},${PROP_LINK_TITLES}`),
     getJson(requester, `/rest/api/3/issue/${key}/remotelink`),
     allChangelog(requester, issueKey),
     statusCategoriesOf(requester),
@@ -104,7 +106,8 @@ export async function collect(issueKey, { requester, store } = {}) {
   const linkedKeys = [...new Set((issue.fields?.issuelinks || []).map((l) => (l.outwardIssue || l.inwardIssue)?.key).filter(Boolean))].sort();
   const linkedResolutions = await resolutionsOf(requester, linkedKeys);
   const criteria = parseCriteria(issue.fields?.description);
-  const evidence = extractEvidence({ issue, remotelinks, changelog, statusCategories, linkedResolutions, checkRecords, requirements });
+  const viewerTitles = first.properties?.[PROP_LINK_TITLES] || {};
+  const evidence = extractEvidence({ issue, remotelinks, changelog, statusCategories, linkedResolutions, checkRecords, requirements, viewerTitles });
   const { snapshot, hash } = buildSnapshot({ issueKey: issue.key, criteria, requirements, evidence });
-  return { issueKey: issue.key, summary: issue.fields?.summary, status: issue.fields?.status?.name, criteria, requirements, evidence, snapshot, hash, override, rawChecks, uncountedChecks, checkAuthors };
+  return { issueKey: issue.key, summary: issue.fields?.summary, status: issue.fields?.status?.name, criteria, requirements, evidence, snapshot, hash, override, rawChecks, uncountedChecks, checkAuthors, remotelinks, viewerTitles };
 }

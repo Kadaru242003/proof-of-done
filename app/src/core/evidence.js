@@ -2,21 +2,34 @@
 // Comments are deliberately NOT evidence: verdicts never come from matching words in free text.
 import { hashOf, sortBy } from './canonical';
 
-export const RULES_VERSION = 'r1';
+export const RULES_VERSION = 'r2'; // r2: Confluence titles confirmed by a viewer with access
 const CONFLUENCE_APP = 'com.atlassian.confluence';
 
 function domainOf(url) {
   try { return new URL(url).hostname; } catch { return null; }
 }
 
-export function remoteLinksOf(remotelinks) {
-  return sortBy((remotelinks || []).map((r) => ({
-    id: String(r.id),
-    title: r.object?.title || '',
-    url: r.object?.url || null,
-    source: r.application?.type === CONFLUENCE_APP ? 'confluence' : 'web',
-    domain: domainOf(r.object?.url),
-  })), 'id');
+// Jira shows the app a placeholder title ("Wiki Page") for Confluence pages the app cannot see.
+export const isPlaceholderTitle = (r) => {
+  const t = String(r?.object?.title || '').trim();
+  return !t || t === 'Wiki Page' || (r?.relationship && t === r.relationship);
+};
+
+// viewerTitles: { [remoteLinkId]: { title } } saved when someone with access to the page opened the panel.
+// titleSource: 'link' (Jira gave the app the title), 'viewer' (confirmed by a viewer with access),
+// 'unconfirmed' (placeholder, no viewer has confirmed it yet, so it matches nothing).
+export function remoteLinksOf(remotelinks, viewerTitles = {}) {
+  return sortBy((remotelinks || []).map((r) => {
+    const source = r.application?.type === CONFLUENCE_APP ? 'confluence' : 'web';
+    let title = r.object?.title || '';
+    let titleSource = 'link';
+    if (source === 'confluence' && isPlaceholderTitle(r)) {
+      const v = viewerTitles?.[String(r.id)]?.title;
+      title = v || '';
+      titleSource = v ? 'viewer' : 'unconfirmed';
+    }
+    return { id: String(r.id), title, titleSource, url: r.object?.url || null, source, domain: domainOf(r.object?.url) };
+  }), 'id');
 }
 
 export function issueLinksOf(issuelinks, linkedResolutions = {}) {
@@ -71,10 +84,10 @@ export function requiredFieldIds(requirements = {}) {
   return Object.values(requirements).filter((r) => r?.type === 'fieldSet').map((r) => r.fieldId);
 }
 
-export function extractEvidence({ issue, remotelinks, changelog, statusCategories, linkedResolutions, checkRecords, requirements }) {
+export function extractEvidence({ issue, remotelinks, changelog, statusCategories, linkedResolutions, checkRecords, requirements, viewerTitles }) {
   const f = issue?.fields || {};
   return {
-    remoteLinks: remoteLinksOf(remotelinks),
+    remoteLinks: remoteLinksOf(remotelinks, viewerTitles),
     issueLinks: issueLinksOf(f.issuelinks, linkedResolutions),
     attachments: attachmentsOf(f.attachment),
     fields: fieldsOf(f, requiredFieldIds(requirements)),

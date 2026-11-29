@@ -185,6 +185,7 @@ describe('resetDemo', () => {
     expect(jira.db.issueProps[`${k}:proof-of-done-requirements`]).toEqual({});
     expect(jira.db.issueProps[`${k}:proof-of-done-checks`].map((c) => c.result)).toEqual(['PASS', 'FAIL']);
     expect(jira.db.issueProps[`${k}:proof-of-done-override`]).toEqual({});
+    expect(jira.db.issueProps[`${k}:proof-of-done-link-titles`]).toEqual({});
   });
 
   it('moves every seeded item back to Backlog, and never touches helpers or other projects', async () => {

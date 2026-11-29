@@ -122,3 +122,12 @@ describe('gateKeyFor', () => {
     expect(() => gateKeyFor('a/b', 'env')).toThrow();
   });
 });
+
+describe('before the demo data exists', () => {
+  it('says to create the demo data first instead of showing a Jira error', async () => {
+    const j = makeWorkflowJira();
+    delete j.db.projects.PODEMO;
+    const i = await inspectGate(j.requester, KEY);
+    expect(i).toMatchObject({ safe: false, needsDemo: true, reason: 'Create the demo data first, then attach the gate.' });
+  });
+});

@@ -13,5 +13,8 @@ export function describeRequirement(r) {
 }
 
 export function describeLinkSource(link) {
-  return link.source === 'confluence' ? 'Confluence page' : `Web link (${link.domain || 'unknown site'})`;
+  if (link.source !== 'confluence') return `Web link (${link.domain || 'unknown site'})`;
+  if (link.titleSource === 'viewer') return 'Confluence page, title confirmed by a viewer with access';
+  if (link.titleSource === 'unconfirmed') return 'Confluence page, title not visible to the app yet';
+  return 'Confluence page';
 }
