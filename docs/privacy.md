@@ -29,7 +29,7 @@ If you use "Ask Verifier", the app gives the Verifier agent in Rovo the stored v
 The app writes operational logs on the Forge platform, which the developer can read for troubleshooting. They contain work item keys, verdicts, timings, the site ID and error messages. They do not contain names, account IDs, descriptions or comments. For the seeded demo items only, a log entry may include demo criteria text.
 
 ## Removing data
-Uninstalling the app removes its Forge storage. Data the app wrote into Jira (issue and project properties, audit comments and the demo project) stays in your site until you delete it. Before uninstalling, click "Remove gate" on the setup page.
+After the app is uninstalled, Atlassian deletes its Forge storage on Atlassian's own schedule (Atlassian's documentation currently says data is kept for 14 days after uninstalling). Data the app wrote into Jira (issue and project properties, audit comments and the demo project) stays in your site until you delete it. Before uninstalling, click "Remove gate" on the setup page.
 
 ## Changes
 If this policy changes, the effective date above will change. Questions: kadaruharshith@gmail.com.
