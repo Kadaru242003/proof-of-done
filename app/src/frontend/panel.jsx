@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
   Stack, Inline, Text, Heading, Lozenge, Button, SectionMessage, Select, Textfield, Spinner, useProductContext,
 } from '@forge/react';
-import { invoke, rovo, requestJira } from '@forge/bridge';
+import { invoke, rovo } from '@forge/bridge';
 import { describeRequirement, describeLinkSource } from '../core/describe';
 
 // Dates in the viewer's own time zone.
@@ -59,26 +59,7 @@ const App = () => {
     setError(null);
     try { setState(await fn()); } catch (e) { setError(String(e?.message || e)); } finally { setBusy(false); }
   };
-  // Confluence titles: Jira gives the app a placeholder for pages the app cannot see. The panel reads the
-  // links as the person viewing it, and sends titles that person can see so the app can use them.
-  const confirmTitles = async (s) => {
-    const hidden = (s?.evidence?.remoteLinks || []).filter((l) => l.source === 'confluence' && l.titleSource !== 'link');
-    if (!hidden.length) return s;
-    try {
-      const res = await requestJira(`/rest/api/3/issue/${encodeURIComponent(issueKey)}/remotelink`, { headers: { Accept: 'application/json' } });
-      if (!res.ok) return s;
-      const mine = Object.fromEntries((await res.json()).map((r) => [String(r.id), String(r.object?.title || '').trim()]));
-      const titles = {};
-      for (const l of hidden) {
-        const t = mine[l.id];
-        if (t && t !== 'Wiki Page' && t !== l.title) titles[l.id] = t;
-      }
-      return Object.keys(titles).length ? await invoke('confirmLinkTitles', { issueKey, titles }) : s;
-    } catch {
-      return s;
-    }
-  };
-  const load = () => run(async () => confirmTitles(await invoke('getState', { issueKey })));
+  const load = () => run(() => invoke('getState', { issueKey }));
   useEffect(() => { if (issueKey) load(); }, [issueKey]);
 
   if (error && !state) return <SectionMessage appearance="error">{error}</SectionMessage>;

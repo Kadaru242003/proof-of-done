@@ -2,7 +2,7 @@
 // Always project PODEMO named "Proof of Done Demo", so every site matches the video.
 // Progress is stored as a Jira project property, so it survives app reinstalls.
 import { ITEMS, HELPERS, SEED_VERSION, PROJECT_KEY, PROJECT_NAME, docUrl } from './seedPlan';
-import { PROP_CHECKS, PROP_REQUIREMENTS, PROP_OVERRIDE, PROP_LINK_TITLES } from './collect';
+import { PROP_CHECKS, PROP_REQUIREMENTS, PROP_OVERRIDE } from './collect';
 import { parseCriteria } from './criteria';
 import { suggestAll } from './suggest';
 
@@ -210,7 +210,6 @@ async function resetItem(jira, item, key, helpers) {
     await jira.must(`/rest/api/3/issue/${key}/properties/${PROP_REQUIREMENTS}`, 'PUT', {});
     await jira.must(`/rest/api/3/issue/${key}/properties/${PROP_CHECKS}`, 'PUT', item.checks.map((c) => ({ ...c, source: 'seed', link: null })));
     await jira.must(`/rest/api/3/issue/${key}/properties/${PROP_OVERRIDE}`, 'PUT', {});
-    await jira.must(`/rest/api/3/issue/${key}/properties/${PROP_LINK_TITLES}`, 'PUT', {});
   });
 
   let issue = null;

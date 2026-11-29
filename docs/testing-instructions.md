@@ -40,13 +40,13 @@ For each item: open the panel, click "Accept all", then try to move it to Done.
 
 ### Linking a runbook (PODEMO-4)
 If your site has Confluence:
-1. In Confluence, click Create, then Page. Title it "Export runbook", type any line of text and click Publish.
-2. On PODEMO-4, click the + button under the title, then Page, and link the existing page. Jira lists related pages; click the check mark next to "Export runbook" (or search for it).
-3. In the Proof of Done panel, click "Re-check". It shows "Export runbook, Confluence page, title confirmed by a viewer with access", and the item is Verified.
+1. In Confluence, click Create, then Page. Title it "Export runbook", type any line of text and click Publish. Copy the page address from the browser.
+2. On PODEMO-4, click the + button under the title, then "Add web link". Paste the page address into URL, type "Export runbook" as the link text, and click Link.
+3. In the Proof of Done panel, click "Re-check". It shows "Export runbook, Confluence page on this site (linked as a web link, title as entered)", and the item is Verified.
 
-Why "confirmed by a viewer with access": Jira does not show an app the titles of Confluence pages the app itself cannot open. When you open the panel, it reads the link as you, and the title you can see is saved for the verdict and the gate. Until someone who can see the page opens the panel, the panel says the title is not visible to the app yet.
+Use "Add web link", not Jira's own "Link page" option: Jira does not give apps the titles of Confluence pages linked that way, so the panel would say the title cannot be read.
 
-Without Confluence, any web page works: click + under the title, then "Add web link", enter any URL and the link text "Export runbook", then click "Re-check".
+Without Confluence, any web page works: use "Add web link" with any URL and the link text "Export runbook".
 
 ## 5. Try it on your own work item
 The panel works on work items in any project, not just the demo.

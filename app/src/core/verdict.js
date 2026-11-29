@@ -21,12 +21,12 @@ export function when(iso) {
 function linkedDoc(req, ev) {
   const want = String(req.titleContains || '').toLowerCase();
   const hit = ev.remoteLinks.find((l) => want && l.title.toLowerCase().includes(want));
-  if (hit) return { status: 'met', reason: `Linked doc "${hit.title}" (${hit.source === 'confluence' ? describeLinkSource(hit) : `web link, ${hit.domain || 'unknown site'}`}).` };
-  const hidden = ev.remoteLinks.filter((l) => l.titleSource === 'unconfirmed').length;
+  if (hit) return { status: 'met', reason: `Linked doc "${hit.title}" (${hit.source === 'web' ? `web link, ${hit.domain || 'unknown site'}` : hit.source === 'confluence-web' ? 'Confluence page on this site, linked as a web link, title as entered' : describeLinkSource(hit)}).` };
+  const hidden = ev.remoteLinks.filter((l) => l.titleSource === 'hidden').length;
   return {
     status: 'unverified',
     reason: hidden
-      ? `No linked doc with "${req.titleContains}" in its title. ${hidden === 1 ? 'A linked Confluence page has a title' : `${hidden} linked Confluence pages have titles`} the app cannot see yet: open this panel as someone who can see the page.`
+      ? `No linked doc with "${req.titleContains}" in its title. ${hidden === 1 ? 'A Confluence page is linked, but its title' : `${hidden} Confluence pages are linked, but their titles`} cannot be read by the app. Add the page address with "Add web link", with its title as the link text.`
       : `No linked doc with "${req.titleContains}" in its title.`,
   };
 }

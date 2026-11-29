@@ -1,6 +1,5 @@
 // Panel state and edits, with all side effects injected. Used by the resolver and the Verifier action.
-import { collect, PROP_REQUIREMENTS, PROP_CHECKS, PROP_OVERRIDE, PROP_LINK_TITLES } from './collect';
-import { isPlaceholderTitle } from './evidence';
+import { collect, PROP_REQUIREMENTS, PROP_CHECKS, PROP_OVERRIDE } from './collect';
 import { evaluate } from './verdict';
 import { validateRequirement, suggestRequirements } from './llmSuggest';
 import { RULES_VERSION } from './evidence';
@@ -161,30 +160,6 @@ export async function recordOverride(issueKey, { reason }, accountId, d) {
   const commentId = await postAudit(d, issueKey, accountId, 'Proof of Done override by ', ` (verdict was ${record.verdict}). Reason: ${text}`);
   // No account ID is stored: the name comes from the audit comment, read live.
   await putProperty(d, issueKey, PROP_OVERRIDE, { at: new Date().toISOString(), reason: text, hash: collected.hash, verdictAtTime: record.verdict, commentId });
-  return getPanelState(issueKey, d);
-}
-
-// Saves Confluence page titles that a viewer with access could see and the app could not.
-// Accepted only for Confluence links on this item whose title the app sees as a placeholder.
-// Stores no account data: just the link id, the title and when it was confirmed.
-const CONFLUENCE_APP = 'com.atlassian.confluence';
-export async function confirmLinkTitles(issueKey, titles, d) {
-  const collected = await collect(issueKey, { requester: d.requester });
-  const byId = Object.fromEntries((collected.remotelinks || []).map((r) => [String(r.id), r]));
-  const current = collected.viewerTitles || {};
-  const next = {};
-  for (const [id, v] of Object.entries(current)) if (byId[id]) next[id] = v; // drop titles for links that are gone
-  let changed = Object.keys(next).length !== Object.keys(current).length;
-  for (const [id, raw] of Object.entries(titles || {})) {
-    const r = byId[String(id)];
-    const title = String(raw || '').trim();
-    if (!r || r.application?.type !== CONFLUENCE_APP || !isPlaceholderTitle(r)) continue;
-    if (!title || title.length > 255 || title === 'Wiki Page') continue;
-    if (next[id]?.title === title) continue;
-    next[id] = { title, confirmedAt: new Date().toISOString() };
-    changed = true;
-  }
-  if (changed) await putProperty(d, issueKey, PROP_LINK_TITLES, next);
   return getPanelState(issueKey, d);
 }
 

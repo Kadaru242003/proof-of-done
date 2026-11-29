@@ -2,33 +2,33 @@
 // Comments are deliberately NOT evidence: verdicts never come from matching words in free text.
 import { hashOf, sortBy } from './canonical';
 
-export const RULES_VERSION = 'r2'; // r2: Confluence titles confirmed by a viewer with access
+export const RULES_VERSION = 'r3'; // r3: Confluence link sources and hidden titles
 const CONFLUENCE_APP = 'com.atlassian.confluence';
 
 function domainOf(url) {
   try { return new URL(url).hostname; } catch { return null; }
 }
 
-// Jira shows the app a placeholder title ("Wiki Page") for Confluence pages the app cannot see.
+// Jira gives the app a placeholder title ("Wiki Page") for Confluence pages linked through Jira's own
+// Confluence flow, because the app cannot open them. Those links match nothing, and the reason says why.
 export const isPlaceholderTitle = (r) => {
   const t = String(r?.object?.title || '').trim();
   return !t || t === 'Wiki Page' || (r?.relationship && t === r.relationship);
 };
 
-// viewerTitles: { [remoteLinkId]: { title } } saved when someone with access to the page opened the panel.
-// titleSource: 'link' (Jira gave the app the title), 'viewer' (confirmed by a viewer with access),
-// 'unconfirmed' (placeholder, no viewer has confirmed it yet, so it matches nothing).
-export function remoteLinksOf(remotelinks, viewerTitles = {}) {
+const hostOf = (url) => { try { return new URL(url).hostname; } catch { return null; } };
+const pathOf = (url) => { try { return new URL(url).pathname; } catch { return ''; } };
+
+// source: 'confluence' (Jira's Confluence link), 'confluence-web' (a web link to this site's Confluence,
+// title as entered by the person who added it), or 'web'. titleSource: 'link' or 'hidden' (placeholder).
+export function remoteLinksOf(remotelinks) {
   return sortBy((remotelinks || []).map((r) => {
-    const source = r.application?.type === CONFLUENCE_APP ? 'confluence' : 'web';
-    let title = r.object?.title || '';
-    let titleSource = 'link';
-    if (source === 'confluence' && isPlaceholderTitle(r)) {
-      const v = viewerTitles?.[String(r.id)]?.title;
-      title = v || '';
-      titleSource = v ? 'viewer' : 'unconfirmed';
-    }
-    return { id: String(r.id), title, titleSource, url: r.object?.url || null, source, domain: domainOf(r.object?.url) };
+    const url = r.object?.url || null;
+    const appLink = r.application?.type === CONFLUENCE_APP;
+    const sameSiteWiki = !appLink && url && hostOf(url) && hostOf(url) === hostOf(r.self) && pathOf(url).startsWith('/wiki/');
+    const source = appLink ? 'confluence' : sameSiteWiki ? 'confluence-web' : 'web';
+    const hidden = appLink && isPlaceholderTitle(r);
+    return { id: String(r.id), title: hidden ? '' : (r.object?.title || ''), titleSource: hidden ? 'hidden' : 'link', url, source, domain: domainOf(url) };
   }), 'id');
 }
 
@@ -84,10 +84,10 @@ export function requiredFieldIds(requirements = {}) {
   return Object.values(requirements).filter((r) => r?.type === 'fieldSet').map((r) => r.fieldId);
 }
 
-export function extractEvidence({ issue, remotelinks, changelog, statusCategories, linkedResolutions, checkRecords, requirements, viewerTitles }) {
+export function extractEvidence({ issue, remotelinks, changelog, statusCategories, linkedResolutions, checkRecords, requirements }) {
   const f = issue?.fields || {};
   return {
-    remoteLinks: remoteLinksOf(remotelinks, viewerTitles),
+    remoteLinks: remoteLinksOf(remotelinks),
     issueLinks: issueLinksOf(f.issuelinks, linkedResolutions),
     attachments: attachmentsOf(f.attachment),
     fields: fieldsOf(f, requiredFieldIds(requirements)),
