@@ -1,0 +1,35 @@
+# Proof of Done privacy policy
+
+Effective November 28, 2026. Proof of Done is an app for Jira built by Harshith Kadaru, an independent developer. Contact: kadaruharshith@gmail.com.
+
+## Where the app runs
+Proof of Done runs entirely on Atlassian's Forge platform. It declares no external servers or web addresses, so it cannot send your data anywhere outside Atlassian. The developer does not run any servers and receives no copy of your data.
+
+## What the app stores
+All of it is stored inside your own Atlassian site, in Jira issue and project properties or in the app's Forge storage, which Atlassian hosts.
+
+- Accepted evidence requirements for a work item, for example "linked doc whose title contains docs".
+- Check records: the check name, PASS or FAIL, the time, an optional link you enter, and the ID of the audit comment described below.
+- Overrides: the written reason, the time, the verdict at that time, a fingerprint of the evidence, and the ID of the audit comment.
+- Stored verdicts and their explanations, so the same evidence always shows the same words.
+- Demo setup data for the Proof of Done Demo project, the per-site AI setting, AI usage counters, and saved AI suggestions keyed by the criteria text, so the same criteria are not sent twice.
+
+The app does not store account IDs, names or email addresses.
+
+## Audit comments
+When someone records a check or makes an override, the app posts a Jira comment on the work item that mentions that person. The comment is ordinary Jira data, visible to anyone who can see the work item, and stays until someone deletes it. The app stores only the comment's ID and reads the person's name from the comment when the panel opens. If the comment is deleted, that check record or override no longer counts.
+
+## AI suggestions
+When AI suggestions are on, the app uses Forge LLMs (Atlassian-hosted) to suggest evidence for new acceptance criteria. Only the work item summary, the acceptance criteria text and the names of this site's link types are sent. AI suggestions never decide a verdict. A Jira admin can turn them off on the app's setup page.
+
+## Rovo
+If you use "Ask Verifier", the app gives the Verifier agent in Rovo the stored verdict and its explanation for that work item.
+
+## Logs
+The app writes operational logs on the Forge platform, which the developer can read for troubleshooting. They contain work item keys, verdicts, timings, the site ID and error messages. They do not contain names, account IDs, descriptions or comments. For the seeded demo items only, a log entry may include demo criteria text.
+
+## Removing data
+Uninstalling the app removes its Forge storage. Data the app wrote into Jira (issue and project properties, audit comments and the demo project) stays in your site until you delete it. Before uninstalling, click "Remove gate" on the setup page.
+
+## Changes
+If this policy changes, the effective date above will change. Questions: kadaruharshith@gmail.com.

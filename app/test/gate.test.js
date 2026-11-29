@@ -17,7 +17,11 @@ function world() {
     if (fail) return { ok: false, status: 503, json: async () => ({}), text: async () => '' };
     const p = String(path);
     if (init.method === 'PUT' && p.startsWith('/rest/api/3/issue/POD-1/properties/')) { props[p.split('/').pop()] = JSON.parse(init.body); return ok({}); }
-    if (init.method === 'POST' && p === '/rest/api/3/issue/POD-1/comment') { comments.push(JSON.parse(init.body)); return ok({ id: '1' }); }
+    if (p.startsWith('/rest/api/3/issue/POD-1/comment')) {
+      if (init.method === 'POST') { const c = { id: String(1000 + comments.length), ...JSON.parse(init.body) }; comments.push(c); return ok({ id: c.id }); }
+      if (init.method === 'DELETE') { const id = p.split('/').pop(); comments.splice(comments.findIndex((c) => c.id === id), 1); return ok({}); }
+      return ok({ startAt: 0, total: comments.length, comments: comments.map((c) => ({ id: c.id, body: c.body })) });
+    }
     if (p.startsWith('/rest/api/3/issue/POD-1?')) return ok({ ...issue, properties: { ...props } });
     if (p === '/rest/api/3/issue/POD-1/remotelink') return ok([...fx.remotelinks, ...extraLinks]);
     if (p.startsWith('/rest/api/3/issue/POD-1/changelog')) return ok({ ...fx.changelog, isLast: true });
@@ -101,9 +105,11 @@ describe('override', () => {
     await accepted(w);
     const s = await recordOverride('POD-1', { reason: 'Shipped behind a flag, QA tomorrow' }, 'acc-1', w.d);
     const o = w.props['proof-of-done-override'];
-    expect(o).toMatchObject({ by: 'acc-1', byName: 'Ada Admin', reason: 'Shipped behind a flag, QA tomorrow' });
+    expect(o).toMatchObject({ reason: 'Shipped behind a flag, QA tomorrow', commentId: w.comments[0].id });
+    expect(JSON.stringify(w.props)).not.toContain('acc-1');
+    expect(JSON.stringify(w.props)).not.toContain('Ada Admin');
     expect(o.hash).toBe(w.verdicts.get('POD-1').hash);
-    expect(s.override.valid).toBe(true);
+    expect(s.override).toMatchObject({ valid: true, byName: 'Ada Admin' });
     expect(JSON.stringify(w.comments[0])).toContain('Shipped behind a flag');
     expect(JSON.stringify(w.comments[0])).toContain('"mention"');
     const g = await gateDecision('POD-1', w.d);
@@ -190,5 +196,19 @@ describe('items without an acceptance criteria section', () => {
     w.issue.fields.description = original;
     const g = await gateDecision('POD-1', w.d);
     expect(['unverified', 'contradicted']).toContain(g.reason);
+  });
+});
+
+describe('override audit comment', () => {
+  it('stops applying when its audit comment is deleted, and the gate says why', async () => {
+    const w = world();
+    await accepted(w);
+    await recordOverride('POD-1', { reason: 'Customer accepted the risk in writing' }, 'acc-1', w.d);
+    await w.d.requester(`/rest/api/3/issue/POD-1/comment/${w.comments[0].id}`, { method: 'DELETE' });
+    const s = await getPanelState('POD-1', w.d);
+    expect(s.override).toMatchObject({ valid: false, whyInvalid: 'audit-comment-missing' });
+    const g = await gateDecision('POD-1', w.d);
+    expect(g.allow).toBe(false);
+    expect(g.message).toContain('audit comment was deleted');
   });
 });

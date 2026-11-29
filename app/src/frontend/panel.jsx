@@ -70,7 +70,7 @@ const App = () => {
   const overrideForm = (
     <Stack space="space.075">
       <Heading as="h4">Override</Heading>
-      <Text>Moving to Done is blocked while this is not verified. You can override with a written reason. It is saved with your name and posted as a comment, and it stops applying if the evidence changes.</Text>
+      <Text>Moving to Done is blocked while this is not verified. You can override with a written reason. It is posted as a comment that names you, and it stops applying if the evidence changes or that comment is deleted.</Text>
       <Textfield key={formKey} placeholder="Reason (at least 10 characters)" defaultValue="" onChange={(e) => setReason(e?.target?.value ?? e)} />
       <Button isDisabled={busy || reason.trim().length < 10} onClick={() => override()}>Override</Button>
     </Stack>
@@ -170,7 +170,9 @@ const App = () => {
       )}
       {state.override && !state.override.valid && state.verdict.verdict !== 'verified' && (
         <SectionMessage appearance="information">
-          <Text>An override was recorded on {state.override.at.slice(0, 10)}, but the evidence has changed since, so it no longer applies.</Text>
+          <Text>{state.override.whyInvalid === 'audit-comment-missing'
+            ? `An override was recorded on ${state.override.at.slice(0, 10)}, but its audit comment was deleted, so it no longer applies.`
+            : `An override was recorded on ${state.override.at.slice(0, 10)}, but the evidence has changed since, so it no longer applies.`}</Text>
         </SectionMessage>
       )}
       {state.verdict.verdict !== 'verified' && !state.override?.valid && (
@@ -180,7 +182,11 @@ const App = () => {
       <Heading as="h4">Evidence found</Heading>
       <Text>Linked docs: {state.evidence.remoteLinks.length ? state.evidence.remoteLinks.map((l) => `${l.title}, ${describeLinkSource(l)}`).join('; ') : 'none'}</Text>
       <Text>Linked items: {state.evidence.issueLinks.length ? state.evidence.issueLinks.map((l) => `${l.relation} ${l.otherKey}`).join('; ') : 'none'}</Text>
-      <Text>Checks: {state.evidence.checks.length ? state.evidence.checks.map((c) => `${c.name} ${c.result}`).join('; ') : 'none'}</Text>
+      <Text>Checks: {state.evidence.checks.length ? state.evidence.checks.map((c) => {
+        const who = c.commentId ? state.checkRecordedBy?.[c.commentId] : null;
+        return `${c.name} ${c.result}${c.commentId ? (who ? `, recorded by ${who}` : '') : ', seeded'}`;
+      }).join('; ') : 'none'}</Text>
+      {state.uncountedChecks > 0 && <Text>{state.uncountedChecks === 1 ? '1 check record does' : `${state.uncountedChecks} check records do`} not count because the audit comment was deleted.</Text>}
 
       <Inline space="space.100" alignBlock="center">
         <Button isDisabled={busy} onClick={load}>Re-check</Button>

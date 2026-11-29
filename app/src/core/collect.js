@@ -46,6 +46,32 @@ export const PROP_CHECKS = 'proof-of-done-checks';
 // The human override is read alongside the evidence but is never part of it (not in the snapshot or hash).
 export const PROP_OVERRIDE = 'proof-of-done-override';
 
+// Audit comments: check records and overrides store no account IDs. Each points to a Jira comment the app
+// posted, which mentions the person. A record counts only while its comment exists. Names are read live.
+export const AUDIT_PREFIX = 'Proof of Done ';
+function mentionOf(node) {
+  if (!node || typeof node !== 'object') return null;
+  if (node.type === 'mention' && node.attrs?.id) return node.attrs.id;
+  for (const c of node.content || []) { const m = mentionOf(c); if (m) return m; }
+  return null;
+}
+const textOf = (node) => (node?.type === 'text' ? node.text || '' : (node?.content || []).map(textOf).join(''));
+async function auditComments(requester, key) {
+  const out = {};
+  let startAt = 0;
+  for (let page = 0; page < 10; page++) { // hard stop: 1,000 comments
+    const r = await getJson(requester, `/rest/api/3/issue/${key}/comment?startAt=${startAt}&maxResults=100`);
+    for (const c of r.comments || []) {
+      if (textOf(c.body).startsWith(AUDIT_PREFIX)) out[String(c.id)] = { accountId: mentionOf(c.body) };
+    }
+    const n = (r.comments || []).length;
+    if (!n || startAt + n >= (r.total ?? 0)) break;
+    startAt += n;
+  }
+  return out;
+}
+const isSeeded = (c) => c?.source === 'seed' || c?.by === 'seed';
+
 // store (optional, tests): { getRequirements(key), getChecks(key) } overrides the issue properties.
 export async function collect(issueKey, { requester, store } = {}) {
   const key = encodeURIComponent(issueKey);
@@ -57,8 +83,18 @@ export async function collect(issueKey, { requester, store } = {}) {
   ]);
   const requirements = (store ? await store.getRequirements(issueKey) : first.properties?.[PROP_REQUIREMENTS]) || {};
   const rawOverride = store?.getOverride ? await store.getOverride(issueKey) : first.properties?.[PROP_OVERRIDE];
-  const override = rawOverride && rawOverride.hash && rawOverride.reason ? rawOverride : null;
-  const checkRecords = (store ? await store.getChecks(issueKey) : first.properties?.[PROP_CHECKS]) || [];
+  const rawChecks = (store ? await store.getChecks(issueKey) : first.properties?.[PROP_CHECKS]) || [];
+  const needComments = rawChecks.some((c) => c?.commentId) || Boolean(rawOverride?.commentId);
+  const audit = needComments ? await auditComments(requester, key) : {};
+  const checkRecords = rawChecks.filter((c) => isSeeded(c) || (c?.commentId && audit[String(c.commentId)]));
+  const uncountedChecks = rawChecks.length - checkRecords.length;
+  const override = rawOverride && rawOverride.hash && rawOverride.reason ? {
+    at: rawOverride.at, reason: rawOverride.reason, hash: rawOverride.hash, verdictAtTime: rawOverride.verdictAtTime || null,
+    commentId: rawOverride.commentId || null,
+    auditOk: Boolean(rawOverride.commentId && audit[String(rawOverride.commentId)]),
+    accountId: audit[String(rawOverride.commentId)]?.accountId || null, // read live from the comment, never stored
+  } : null;
+  const checkAuthors = Object.fromEntries(checkRecords.filter((c) => c.commentId).map((c) => [String(c.commentId), audit[String(c.commentId)]?.accountId || null]));
   const extra = requiredFieldIds(requirements).filter((f) => !BASE_FIELDS.includes(f));
   let issue = first;
   if (extra.length) {
@@ -70,5 +106,5 @@ export async function collect(issueKey, { requester, store } = {}) {
   const criteria = parseCriteria(issue.fields?.description);
   const evidence = extractEvidence({ issue, remotelinks, changelog, statusCategories, linkedResolutions, checkRecords, requirements });
   const { snapshot, hash } = buildSnapshot({ issueKey: issue.key, criteria, requirements, evidence });
-  return { issueKey: issue.key, summary: issue.fields?.summary, status: issue.fields?.status?.name, criteria, requirements, evidence, snapshot, hash, override };
+  return { issueKey: issue.key, summary: issue.fields?.summary, status: issue.fields?.status?.name, criteria, requirements, evidence, snapshot, hash, override, rawChecks, uncountedChecks, checkAuthors };
 }

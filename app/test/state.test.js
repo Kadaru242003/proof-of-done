@@ -9,12 +9,18 @@ const fx = JSON.parse(readFileSync(new URL('./fixtures/pod-1.json', import.meta.
 function world({ llm = false } = {}) {
   const props = {};
   const verdicts = new Map();
+  const comments = [];
   const ok = (body) => ({ ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) });
   const requester = async (path, init = {}) => {
     const p = String(path);
     if (init.method === 'PUT' && p.startsWith('/rest/api/3/issue/POD-1/properties/')) {
       props[p.split('/').pop()] = JSON.parse(init.body);
       return ok({});
+    }
+    if (p.startsWith('/rest/api/3/issue/POD-1/comment')) {
+      if (init.method === 'POST') { const c = { id: String(1000 + comments.length), ...JSON.parse(init.body) }; comments.push(c); return ok({ id: c.id }); }
+      if (init.method === 'DELETE') { const id = p.split('/').pop(); comments.splice(comments.findIndex((c) => c.id === id), 1); return ok({}); }
+      return ok({ startAt: 0, total: comments.length, comments: comments.map((c) => ({ id: c.id, body: c.body })) });
     }
     if (p.startsWith('/rest/api/3/issue/POD-1?')) return ok({ ...fx.issue, properties: { ...props } });
     if (p === '/rest/api/3/issue/POD-1/remotelink') return ok(fx.remotelinks);
@@ -25,11 +31,12 @@ function world({ llm = false } = {}) {
   };
   const logs = [];
   return {
-    props, verdicts, logs,
+    props, verdicts, logs, comments,
     d: {
       requester,
       verdicts: { get: async (k) => verdicts.get(k), set: async (k, v) => verdicts.set(k, v) },
       planForIssue: async () => null,
+      displayName: async (id) => ({ 'user-9': 'Grace Hopper' }[id] || null),
       suggestDeps: {
         env: { LLM_ENABLED: llm ? 'true' : 'false' },
         settings: { get: async () => ({}) },
@@ -90,7 +97,10 @@ describe('panel state', () => {
     const after = await recordCheck('POD-1', { name: 'Load test', result: 'PASS' }, 'user-9', w.d);
     const load = after.verdict.results.find((r) => r.text === 'Load test passes');
     expect(load.status).toBe('met');
-    expect(w.props['proof-of-done-checks'].at(-1)).toMatchObject({ name: 'Load test', result: 'PASS', by: 'user-9' });
+    const rec = w.props['proof-of-done-checks'].at(-1);
+    expect(rec).toMatchObject({ name: 'Load test', result: 'PASS', commentId: w.comments[0].id });
+    expect(rec.by).toBeUndefined();
+    expect(after.checkRecordedBy[rec.commentId]).toBe('Grace Hopper');
   });
 
   it('record check validates its input', async () => {
@@ -108,7 +118,7 @@ describe('Verifier view', () => {
     const s = await getPanelState('POD-1', w.d);
     const cur = await verdictForAgent('POD-1', w.d);
     expect(cur).toMatchObject({ status: 'current', verdict: s.verdict.verdict, explanation: s.verdict.explanation });
-    w.props['proof-of-done-checks'] = [{ name: 'Load test', result: 'PASS', at: '2026-12-02T00:00:00.000Z', by: 'u' }];
+    w.props['proof-of-done-checks'] = [{ name: 'Load test', result: 'PASS', at: '2026-12-02T00:00:00.000Z', source: 'seed' }];
     expect((await verdictForAgent('POD-1', w.d)).status).toBe('stale');
   });
 });
@@ -121,5 +131,53 @@ describe('verdictFor', () => {
     expect(first.reused).toBe(false);
     expect(verdictFor(c, first.record).reused).toBe(true);
     expect(verdictFor({ ...c, hash: 'other' }, first.record).reused).toBe(false);
+  });
+});
+
+describe('audit comments: no account IDs stored', () => {
+  it('recording a check posts a comment naming the person and stores only its id', async () => {
+    const w = world();
+    await recordCheck('POD-1', { name: 'Smoke', result: 'PASS' }, 'user-9', w.d);
+    expect(JSON.stringify(w.comments[0].body)).toContain('"mention"');
+    expect(JSON.stringify(w.comments[0].body)).toContain('Smoke PASS');
+    expect(JSON.stringify(w.props)).not.toContain('user-9');
+  });
+
+  it('a check stops counting when its audit comment is deleted', async () => {
+    const w = world();
+    const s = await getPanelState('POD-1', w.d);
+    await acceptRequirements('POD-1', s.suggestions, w.d);
+    w.props['proof-of-done-checks'] = fx.checkRecords;
+    const before = await recordCheck('POD-1', { name: 'Load test', result: 'PASS' }, 'user-9', w.d);
+    expect(before.verdict.results.find((r) => r.text === 'Load test passes').status).toBe('met');
+    await w.d.requester(`/rest/api/3/issue/POD-1/comment/${w.comments[0].id}`, { method: 'DELETE' });
+    const after = await getPanelState('POD-1', w.d);
+    expect(after.uncountedChecks).toBe(1);
+    expect(after.verdict.results.find((r) => r.text === 'Load test passes').status).not.toBe('met');
+    expect(after.verdict.hash).not.toBe(before.verdict.hash);
+  });
+
+  it('seeded check records count without a comment', async () => {
+    const w = world();
+    w.props['proof-of-done-checks'] = fx.checkRecords;
+    const s = await getPanelState('POD-1', w.d);
+    expect(s.evidence.checks).toHaveLength(2);
+    expect(s.uncountedChecks).toBe(0);
+  });
+
+  it('old records with an account ID and no comment do not count', async () => {
+    const w = world();
+    w.props['proof-of-done-checks'] = [{ name: 'Load test', result: 'PASS', at: '2026-11-28T10:00:00.000Z', by: 'user-1' }];
+    const s = await getPanelState('POD-1', w.d);
+    expect(s.evidence.checks).toEqual([]);
+    expect(s.uncountedChecks).toBe(1);
+  });
+
+  it('if the audit comment cannot be posted, nothing is recorded', async () => {
+    const w = world();
+    const failing = { ...w.d, requester: async (path, init = {}) => (String(path).endsWith('/comment') && init.method === 'POST'
+      ? { ok: false, status: 403, json: async () => ({}), text: async () => '' } : w.d.requester(path, init)) };
+    await expect(recordCheck('POD-1', { name: 'Smoke', result: 'PASS' }, 'user-9', failing)).rejects.toThrow('Nothing was recorded');
+    expect(w.props['proof-of-done-checks']).toBeUndefined();
   });
 });

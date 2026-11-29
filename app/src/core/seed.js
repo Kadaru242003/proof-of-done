@@ -120,7 +120,7 @@ async function seedItem(jira, item, helperKeys) {
   await upsertDocLinks(jira, key, item);
   if (item.checks.length) {
     await jira.must(`/rest/api/3/issue/${key}/properties/${PROP_CHECKS}`, 'PUT',
-      item.checks.map((c) => ({ ...c, by: 'seed', link: null })));
+      item.checks.map((c) => ({ ...c, source: 'seed', link: null })));
   }
   for (const h of item.relates || []) {
     await jira.must('/rest/api/3/issueLink', 'POST', { type: { name: 'Relates' }, inwardIssue: { key }, outwardIssue: { key: helperKeys[h] } });
@@ -161,7 +161,7 @@ export async function runSeed({ requester, lock, leadAccountId }) {
         const key = state.items[item.ref];
         await upsertDocLinks(jira, key, item);
         await jira.must(`/rest/api/3/issue/${key}`, 'PUT', { fields: { description: descriptionFor(item) } });
-        await jira.must(`/rest/api/3/issue/${key}/properties/${PROP_CHECKS}`, 'PUT', item.checks.map((c) => ({ ...c, by: 'seed', link: null })));
+        await jira.must(`/rest/api/3/issue/${key}/properties/${PROP_CHECKS}`, 'PUT', item.checks.map((c) => ({ ...c, source: 'seed', link: null })));
       }
       state.plan[state.items[item.ref]] = planFor(item);
       await saveState(jira, state);
@@ -208,7 +208,7 @@ async function resetItem(jira, item, key, helpers) {
 
   await step('reset its Proof of Done data', async () => {
     await jira.must(`/rest/api/3/issue/${key}/properties/${PROP_REQUIREMENTS}`, 'PUT', {});
-    await jira.must(`/rest/api/3/issue/${key}/properties/${PROP_CHECKS}`, 'PUT', item.checks.map((c) => ({ ...c, by: 'seed', link: null })));
+    await jira.must(`/rest/api/3/issue/${key}/properties/${PROP_CHECKS}`, 'PUT', item.checks.map((c) => ({ ...c, source: 'seed', link: null })));
     await jira.must(`/rest/api/3/issue/${key}/properties/${PROP_OVERRIDE}`, 'PUT', {});
   });
 

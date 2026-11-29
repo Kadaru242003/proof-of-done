@@ -51,7 +51,7 @@ export function fieldsOf(issueFields, fieldIds = []) {
 
 export function checksOf(records) {
   return [...(records || [])]
-    .map((c) => ({ name: c.name, result: c.result, at: c.at, by: c.by, link: c.link || null }))
+    .map((c) => ({ name: c.name, result: c.result, at: c.at, link: c.link || null, commentId: c.commentId || null }))
     .sort((a, b) => (a.at === b.at ? a.name.localeCompare(b.name) : a.at.localeCompare(b.at)));
 }
 

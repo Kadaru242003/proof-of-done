@@ -62,6 +62,7 @@ modules:
         - avi:jira:updated:issue
         - avi:jira:created:issuelink
         - avi:jira:deleted:issuelink
+        - avi:jira:deleted:comment
       filter:
         ignoreSelf: true
   consumer:

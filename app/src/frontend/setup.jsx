@@ -116,7 +116,7 @@ const App = () => {
         </Stack>
       )}
       <Heading as="h3">AI suggestions</Heading>
-      <Text>When on, Proof of Done asks Forge LLMs (Atlassian-hosted) to suggest evidence for new criteria. Only the work item summary and the criteria text are sent. Limits: 30 requests a day and 200 a month on this site. When off, rule-based suggestions are used.</Text>
+      <Text>When on, Proof of Done asks Forge LLMs (Atlassian-hosted) to suggest evidence for new criteria. Only the work item summary, the acceptance criteria text and the names of this site's link types are sent. Limits: 30 requests a day and 200 a month on this site. When off, rule-based suggestions are used.</Text>
       {settings && (
         <Inline space="space.100" alignBlock="center">
           <Toggle id="llm-toggle" isChecked={settings.llmEnabled} onChange={toggleLlm} />

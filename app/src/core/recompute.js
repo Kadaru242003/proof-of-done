@@ -29,7 +29,7 @@ export function touchedBy(event) {
     const l = event?.issueLink || event || {};
     return [l.sourceIssueId, l.destinationIssueId].filter(Boolean).map(String);
   }
-  if (t.includes('issue')) return [event?.issue?.key || event?.issue?.id].filter(Boolean).map(String);
+  if (t.includes('comment') || t.includes('issue')) return [event?.issue?.key || event?.issue?.id].filter(Boolean).map(String);
   return [];
 }
 

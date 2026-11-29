@@ -28,7 +28,9 @@ export async function gateDecision(issueKey, d) {
       return { ...base, allow: false, reason: 'criteria-removed', message: `Proof of Done: ${CRITERIA_REMOVED}` };
     }
     const lead = summaryOf(record.explanation);
-    const stale = o && !o.valid ? ' The earlier override no longer applies because the evidence changed.' : '';
+    const stale = !o || o.valid ? ''
+      : o.whyInvalid === 'audit-comment-missing' ? " The earlier override no longer applies because its audit comment was deleted."
+        : ' The earlier override no longer applies because the evidence changed.';
     return { ...base, allow: false, reason: o ? 'override-stale' : record.verdict, message: `Proof of Done: ${lead}${stale} ${OVERRIDE_HINT}` };
   } catch (e) {
     return { issueKey, allow: false, reason: 'error', error: String(e?.message || e), message: ERROR_MESSAGE, ms: Date.now() - started };

@@ -15,9 +15,25 @@ export function verdictFor(collected, stored) {
 }
 
 // An override counts only for the exact evidence it was given for.
+// An override counts only for the exact evidence it was given for, and only while its audit comment exists.
 export function overrideStatus(collected) {
   const o = collected.override;
-  return o ? { by: o.by, byName: o.byName || null, at: o.at, reason: o.reason, verdictAtTime: o.verdictAtTime || null, valid: o.hash === collected.hash } : null;
+  if (!o) return null;
+  const sameEvidence = o.hash === collected.hash;
+  return {
+    at: o.at, reason: o.reason, verdictAtTime: o.verdictAtTime, accountId: o.accountId,
+    valid: sameEvidence && o.auditOk,
+    whyInvalid: !o.auditOk ? 'audit-comment-missing' : !sameEvidence ? 'evidence-changed' : null,
+  };
+}
+
+// Display names are looked up live and never stored.
+async function namesFor(accountIds, d) {
+  const out = {};
+  for (const id of [...new Set(accountIds.filter(Boolean))]) {
+    out[id] = d.displayName ? await d.displayName(id).catch(() => null) : null;
+  }
+  return out;
 }
 
 export async function freshVerdict(issueKey, d) {
@@ -49,7 +65,18 @@ export async function getPanelState(issueKey, d) {
     suggestMeta,
     evidence: collected.evidence,
     verdict: record,
-    override: overrideStatus(collected),
+    override: await (async () => {
+      const o = overrideStatus(collected);
+      if (!o) return null;
+      const names = await namesFor([o.accountId], d);
+      const { accountId, ...rest } = o; // eslint-disable-line no-unused-vars
+      return { ...rest, byName: names[accountId] || null };
+    })(),
+    checkRecordedBy: await (async () => {
+      const names = await namesFor(Object.values(collected.checkAuthors || {}), d);
+      return Object.fromEntries(Object.entries(collected.checkAuthors || {}).map(([cid, acc]) => [cid, names[acc] || null]));
+    })(),
+    uncountedChecks: collected.uncountedChecks || 0,
     // No criteria section but accepted requirements: the section was removed after evidence was set up.
     criteriaRemoved: !collected.criteria.length && Object.keys(collected.requirements || {}).length > 0,
   };
@@ -80,6 +107,27 @@ export async function acceptRequirements(issueKey, proposed, d) {
   return { ...state, rejected };
 }
 
+// Posts the audit comment that names the person, and returns its id. Only the id is stored by the app.
+async function postAudit(d, issueKey, accountId, before, after) {
+  const body = {
+    body: {
+      type: 'doc', version: 1,
+      content: [{ type: 'paragraph', content: [
+        { type: 'text', text: before },
+        { type: 'mention', attrs: { id: accountId } },
+        { type: 'text', text: after },
+      ] }],
+    },
+  };
+  const res = await d.requester(`/rest/api/3/issue/${encodeURIComponent(issueKey)}/comment`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`Could not post the audit comment (Jira ${res.status}). Nothing was recorded.`);
+  const id = (await res.json())?.id;
+  if (!id) throw new Error('Jira did not return the audit comment id. Nothing was recorded.');
+  return String(id);
+}
+
 const CHECK_NAME = /^.{1,60}$/;
 export async function recordCheck(issueKey, { name, result, link }, accountId, d) {
   if (!CHECK_NAME.test(String(name || '').trim())) throw new Error('Check name must be 1 to 60 characters.');
@@ -89,8 +137,12 @@ export async function recordCheck(issueKey, { name, result, link }, accountId, d
     try { const u = new URL(link); if (['http:', 'https:'].includes(u.protocol)) cleanLink = u.toString(); } catch { cleanLink = null; }
     if (!cleanLink) throw new Error('Link must be an http or https URL.');
   }
+  if (!accountId) throw new Error('Recording a check needs a signed-in person.');
   const collected = await collect(issueKey, { requester: d.requester });
-  const records = [...collected.evidence.checks, { name: String(name).trim(), result, at: new Date().toISOString(), by: accountId, link: cleanLink }];
+  const clean = String(name).trim();
+  const commentId = await postAudit(d, issueKey, accountId, `Proof of Done check recorded by `, `: ${clean} ${result}${cleanLink ? ` (${cleanLink})` : ''}.`);
+  // Keep every stored record, counted or not, and add the new one. No account ID is stored.
+  const records = [...collected.rawChecks, { name: clean, result, at: new Date().toISOString(), link: cleanLink, commentId }];
   await putProperty(d, issueKey, PROP_CHECKS, records);
   return getPanelState(issueKey, d);
 }
@@ -105,23 +157,9 @@ export async function recordOverride(issueKey, { reason }, accountId, d) {
   if (!accountId) throw new Error('An override needs a signed-in person.');
   const { collected, record } = await freshVerdict(issueKey, d);
   if (record.verdict === 'verified') throw new Error('This work item is already verified. Nothing to override.');
-  const byName = d.displayName ? await d.displayName(accountId).catch(() => null) : null;
-  const value = { by: accountId, byName, at: new Date().toISOString(), reason: text, hash: collected.hash, verdictAtTime: record.verdict };
-  await putProperty(d, issueKey, PROP_OVERRIDE, value);
-  const comment = {
-    body: {
-      type: 'doc', version: 1,
-      content: [{ type: 'paragraph', content: [
-        { type: 'text', text: 'Proof of Done override by ' },
-        { type: 'mention', attrs: { id: accountId } },
-        { type: 'text', text: ` (verdict was ${record.verdict}). Reason: ${text}` },
-      ] }],
-    },
-  };
-  const res = await d.requester(`/rest/api/3/issue/${encodeURIComponent(issueKey)}/comment`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(comment),
-  });
-  if (!res.ok) throw new Error(`Override saved, but the audit comment failed (Jira ${res.status}).`);
+  const commentId = await postAudit(d, issueKey, accountId, 'Proof of Done override by ', ` (verdict was ${record.verdict}). Reason: ${text}`);
+  // No account ID is stored: the name comes from the audit comment, read live.
+  await putProperty(d, issueKey, PROP_OVERRIDE, { at: new Date().toISOString(), reason: text, hash: collected.hash, verdictAtTime: record.verdict, commentId });
   return getPanelState(issueKey, d);
 }
 
@@ -132,5 +170,10 @@ export async function verdictForAgent(issueKey, d) {
   if (!stored) return { status: 'none', issueKey: collected.issueKey };
   if (stored.hash !== collected.hash || stored.rulesVersion !== RULES_VERSION) return { status: 'stale', issueKey: collected.issueKey };
   const o = overrideStatus(collected);
-  return { status: 'current', issueKey: collected.issueKey, verdict: stored.verdict, explanation: stored.explanation, override: o && o.valid ? o : null };
+  let override = null;
+  if (o && o.valid) {
+    const names = await namesFor([o.accountId], d);
+    override = { at: o.at, reason: o.reason, valid: true, byName: names[o.accountId] || null };
+  }
+  return { status: 'current', issueKey: collected.issueKey, verdict: stored.verdict, explanation: stored.explanation, override };
 }

@@ -30,6 +30,7 @@ Open each item in PODEMO. In the Proof of Done panel, click "Accept all", then t
 - The gate checks only work items that have an acceptance criteria section in the description. Items without one have nothing to verify and pass; the panel shows "No acceptance criteria to verify". The two helper items in PODEMO pass for this reason.
 - If an item's acceptance criteria section is removed after its evidence was set up, the gate blocks it until the section is restored or someone overrides with a reason.
 - An override is valid only for the evidence it was given for. If the evidence changes afterwards, the gate blocks again and says the override no longer applies.
+- Recording a check or an override posts an audit comment that names the person. The app stores only the comment's ID, never account IDs or names. If an audit comment is deleted, its check record or override no longer counts.
 - If Proof of Done cannot check an item (for example Jira is unavailable), the gate blocks with a clear message. It never lets an item through silently.
 - Verdicts come from fixed rules, so the same evidence always gives the same verdict. AI only suggests which evidence to require, and a person accepts it.
 
@@ -37,7 +38,7 @@ Open each item in PODEMO. In the Proof of Done panel, click "Accept all", then t
 On the setup page, click "Reset demo". It puts the 7 demo items back to their starting state: Backlog, the seeded text, links and check records, no accepted requirements and no overrides. Links added during your test are removed. If something cannot be reset (an attachment, a change to a helper item, a link to another project), the page lists exactly what to fix by hand.
 
 ## 6. AI suggestions
-Suggestions use Forge LLMs (Atlassian-hosted). Only the work item summary and the criteria text are sent. Limits: 30 requests a day and 200 a month per site. You can turn AI suggestions off on the setup page; rule-based suggestions are used instead.
+Suggestions use Forge LLMs (Atlassian-hosted). Only the work item summary, the acceptance criteria text and the names of this site's link types are sent. Limits: 30 requests a day and 200 a month per site. You can turn AI suggestions off on the setup page; rule-based suggestions are used instead.
 
 ## 7. Before uninstalling
 1. On the setup page, click "Remove gate". All PODEMO items can then move to Done freely.
