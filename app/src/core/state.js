@@ -50,6 +50,8 @@ export async function getPanelState(issueKey, d) {
     evidence: collected.evidence,
     verdict: record,
     override: overrideStatus(collected),
+    // No criteria section but accepted requirements: the section was removed after evidence was set up.
+    criteriaRemoved: !collected.criteria.length && Object.keys(collected.requirements || {}).length > 0,
   };
 }
 

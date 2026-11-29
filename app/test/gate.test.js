@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { gateDecision, ERROR_MESSAGE } from '../src/core/gate';
+import { gateDecision, ERROR_MESSAGE, CRITERIA_REMOVED } from '../src/core/gate';
 import { getPanelState, acceptRequirements, recordCheck, recordOverride, verdictForAgent } from '../src/core/state';
 
 const fx = JSON.parse(readFileSync(new URL('./fixtures/pod-1.json', import.meta.url), 'utf8'));
 
 function world() {
+  const issue = JSON.parse(JSON.stringify(fx.issue));
   const props = {};
   const verdicts = new Map();
   const comments = [];
@@ -17,7 +18,7 @@ function world() {
     const p = String(path);
     if (init.method === 'PUT' && p.startsWith('/rest/api/3/issue/POD-1/properties/')) { props[p.split('/').pop()] = JSON.parse(init.body); return ok({}); }
     if (init.method === 'POST' && p === '/rest/api/3/issue/POD-1/comment') { comments.push(JSON.parse(init.body)); return ok({ id: '1' }); }
-    if (p.startsWith('/rest/api/3/issue/POD-1?')) return ok({ ...fx.issue, properties: { ...props } });
+    if (p.startsWith('/rest/api/3/issue/POD-1?')) return ok({ ...issue, properties: { ...props } });
     if (p === '/rest/api/3/issue/POD-1/remotelink') return ok([...fx.remotelinks, ...extraLinks]);
     if (p.startsWith('/rest/api/3/issue/POD-1/changelog')) return ok({ ...fx.changelog, isLast: true });
     if (p === '/rest/api/3/status') return ok(Object.entries(fx.statusCategories).map(([id, key]) => ({ id, statusCategory: { key } })));
@@ -36,7 +37,7 @@ function world() {
       chat: async () => { throw new Error('no live calls'); }, list: async () => ({ models: [] }), log: () => {}, siteId: 's', today: '2026-12-01',
     },
   };
-  return { d, props, verdicts, comments, extraLinks, breakJira: () => { fail = true; } };
+  return { d, props, verdicts, comments, extraLinks, issue, breakJira: () => { fail = true; } };
 }
 
 // Accept the rule suggestions, then optionally record a check, to reach a known verdict.
@@ -146,5 +147,48 @@ describe('override', () => {
     const r = await verdictForAgent('POD-1', w.d);
     expect(r.verdict).not.toBe('verified');
     expect(r.override).toMatchObject({ byName: 'Ada Admin', valid: true });
+  });
+});
+
+const noCriteria = { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Invoice PDF renders blank on Safari.' }] }] };
+
+describe('items without an acceptance criteria section', () => {
+  it('pass the gate when they never had requirements, and the panel says why', async () => {
+    const w = world();
+    w.issue.fields.description = noCriteria;
+    const g = await gateDecision('POD-1', w.d);
+    expect(g).toMatchObject({ allow: true, reason: 'no-criteria' });
+    const s = await getPanelState('POD-1', w.d);
+    expect(s.criteria).toEqual([]);
+    expect(s.criteriaRemoved).toBe(false);
+  });
+
+  it('are blocked when the section was removed after requirements were accepted', async () => {
+    const w = world();
+    await accepted(w);
+    w.issue.fields.description = noCriteria;
+    const g = await gateDecision('POD-1', w.d);
+    expect(g).toMatchObject({ allow: false, reason: 'criteria-removed' });
+    expect(g.message).toContain(CRITERIA_REMOVED);
+    expect((await getPanelState('POD-1', w.d)).criteriaRemoved).toBe(true);
+  });
+
+  it('a removed section can still be overridden with a reason', async () => {
+    const w = world();
+    await accepted(w);
+    w.issue.fields.description = noCriteria;
+    await recordOverride('POD-1', { reason: 'Criteria moved to the linked epic' }, 'acc-1', w.d);
+    expect(await gateDecision('POD-1', w.d)).toMatchObject({ allow: true, reason: 'override' });
+  });
+
+  it('restoring the section brings back the normal check', async () => {
+    const w = world();
+    await accepted(w);
+    const original = w.issue.fields.description;
+    w.issue.fields.description = noCriteria;
+    expect((await gateDecision('POD-1', w.d)).reason).toBe('criteria-removed');
+    w.issue.fields.description = original;
+    const g = await gateDecision('POD-1', w.d);
+    expect(['unverified', 'contradicted']).toContain(g.reason);
   });
 });

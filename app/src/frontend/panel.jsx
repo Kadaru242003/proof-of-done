@@ -61,8 +61,42 @@ const App = () => {
 
   if (error && !state) return <SectionMessage appearance="error">{error}</SectionMessage>;
   if (!state) return <Inline space="space.100"><Spinner size="small" /><Text>Reading evidence...</Text></Inline>;
+  const override = () => run(async () => {
+    const next = await invoke('recordOverride', { issueKey, reason });
+    setReason('');
+    setFormKey((k) => k + 1);
+    return next;
+  });
+  const overrideForm = (
+    <Stack space="space.075">
+      <Heading as="h4">Override</Heading>
+      <Text>Moving to Done is blocked while this is not verified. You can override with a written reason. It is saved with your name and posted as a comment, and it stops applying if the evidence changes.</Text>
+      <Textfield key={formKey} placeholder="Reason (at least 10 characters)" defaultValue="" onChange={(e) => setReason(e?.target?.value ?? e)} />
+      <Button isDisabled={busy || reason.trim().length < 10} onClick={() => override()}>Override</Button>
+    </Stack>
+  );
   if (!state.criteria.length) {
-    return <Text>No "Acceptance criteria" section in the description. Add one with a numbered or bulleted list, then click Re-check.</Text>;
+    if (state.criteriaRemoved) {
+      return (
+        <Stack space="space.200">
+          <Lozenge appearance="removed" isBold>Criteria removed</Lozenge>
+          <SectionMessage appearance="warning"><Text>Acceptance criteria were removed after evidence was set up. Restore them, or override with a reason. Until then, the Done gate blocks this item.</Text></SectionMessage>
+          {error && <SectionMessage appearance="error">{error}</SectionMessage>}
+          {state.override?.valid
+            ? <SectionMessage appearance="warning"><Text>Overridden by {state.override.byName || 'a person'} on {state.override.at.slice(0, 10)}. Reason: {state.override.reason}</Text></SectionMessage>
+            : overrideForm}
+          <Button isDisabled={busy} onClick={load}>Re-check</Button>
+        </Stack>
+      );
+    }
+    return (
+      <Stack space="space.100">
+        <Lozenge isBold>No criteria</Lozenge>
+        <Text>No acceptance criteria to verify. The Done gate lets this item through.</Text>
+        <Text>To have it checked, add an "Acceptance criteria" heading with a numbered or bulleted list to the description, then click Re-check.</Text>
+        <Button isDisabled={busy} onClick={load}>Re-check</Button>
+      </Stack>
+    );
   }
 
   const pending = state.criteria.filter((c) => !state.accepted[c.id]);
@@ -75,12 +109,6 @@ const App = () => {
     run(() => invoke('acceptAll', { issueKey, requirements }));
   };
   const saveEdit = (id, requirement) => { setEditing(null); run(() => invoke('acceptAll', { issueKey, requirements: { [id]: requirement } })); };
-  const override = () => run(async () => {
-    const next = await invoke('recordOverride', { issueKey, reason });
-    setReason('');
-    setFormKey((k) => k + 1);
-    return next;
-  });
   const record = (name, result) => run(() => invoke('recordCheck', { issueKey, name, result }));
   const ask = () => rovo.open({ type: 'forge', agentKey: 'pod-verifier', agentName: 'Verifier', prompt: `Why is ${issueKey} ${state.verdict.verdict}?` })
     .catch(() => setError('Could not open Rovo Chat on this site.'));
@@ -146,12 +174,7 @@ const App = () => {
         </SectionMessage>
       )}
       {state.verdict.verdict !== 'verified' && !state.override?.valid && (
-        <Stack space="space.075">
-          <Heading as="h4">Override</Heading>
-          <Text>Moving to Done is blocked while this is not verified. You can override with a written reason. It is saved with your name and posted as a comment, and it stops applying if the evidence changes.</Text>
-          <Textfield key={formKey} placeholder="Reason (at least 10 characters)" defaultValue="" onChange={(e) => setReason(e?.target?.value ?? e)} />
-          <Button isDisabled={busy || reason.trim().length < 10} onClick={override}>Override</Button>
-        </Stack>
+        overrideForm
       )}
 
       <Heading as="h4">Evidence found</Heading>
