@@ -24,7 +24,11 @@ async function lookup(requester, idOrKey) {
 // The issues an event may have changed the verdict of: ids or keys, before filtering.
 export function touchedBy(event) {
   const t = String(event?.eventType || '');
-  if (t.includes('issuelink')) return [event?.issueLink?.sourceIssueId, event?.issueLink?.destinationIssueId].filter(Boolean).map(String);
+  if (t.includes('issuelink')) {
+    // Accept both the nested and the flat payload shape.
+    const l = event?.issueLink || event || {};
+    return [l.sourceIssueId, l.destinationIssueId].filter(Boolean).map(String);
+  }
   if (t.includes('issue')) return [event?.issue?.key || event?.issue?.id].filter(Boolean).map(String);
   return [];
 }

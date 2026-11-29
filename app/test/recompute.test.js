@@ -24,6 +24,7 @@ describe('touchedBy', () => {
   it('reads issue and link events', () => {
     expect(touchedBy({ eventType: 'avi:jira:updated:issue', issue: { id: '15', key: 'PODEMO-5' } })).toEqual(['PODEMO-5']);
     expect(touchedBy({ eventType: 'avi:jira:created:issuelink', issueLink: { sourceIssueId: 12, destinationIssueId: 17 } })).toEqual(['12', '17']);
+    expect(touchedBy({ eventType: 'avi:jira:deleted:issuelink', sourceIssueId: '12', destinationIssueId: '17' })).toEqual(['12', '17']);
     expect(touchedBy({ eventType: 'something:else' })).toEqual([]);
   });
 });
