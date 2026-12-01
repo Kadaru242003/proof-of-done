@@ -15,5 +15,5 @@ Rules from Kiroween: open with the problem, show the product working within 15 s
 | 2:10 | Ask Verifier: "Can PODEMO-6 move to Done?" Answer quoted word for word. | "Agents can ask before they claim. Verify completion gives the same answer as the gate." |
 | 2:25 | Rovo Studio: the Verify completion tool on a custom agent. | "Any team can add the same check to their own agents." |
 | 2:35 | A work item in another project with an Acceptance criteria list: panel works there too. | "It works on any work item, not just the demo." |
-| 2:45 | Setup page: Attach gate, "Other projects unchanged", Reset demo. | "Setup changes only the demo workflow, proves nothing else changed, and resets in one click." |
+| 2:45 | Setup page: the Done gate list with the demo and a real software project, Attach gate on the real project, "Other projects unchanged", Reset demo. | "Teams can put the gate on their own projects. Setup changes only the project you choose, proves nothing else changed, and resets the demo in one click." |
 | 2:55 | Panel, Verified. | "Proof of Done. AI proposes, rules decide, a person approves." |

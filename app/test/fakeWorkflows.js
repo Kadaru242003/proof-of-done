@@ -20,7 +20,7 @@ const STATUSES = [
   { id: '10002', name: 'Done', statusCategory: 'DONE', statusReference: 's-done' },
 ];
 
-export function makeWorkflowJira({ schemeShared = false, workflowShared = false, perTypeMappings = false, otherValidators = [], volatileRuleIds = false } = {}) {
+export function makeWorkflowJira({ schemeShared = false, workflowShared = false, perTypeMappings = false, otherValidators = [], volatileRuleIds = false, many = false } = {}) {
   const db = {
     projects: { PODEMO: { id: '10203', key: 'PODEMO' }, MOBL: { id: '10001', key: 'MOBL' } },
     schemes: {
@@ -30,6 +30,23 @@ export function makeWorkflowJira({ schemeShared = false, workflowShared = false,
     workflows: { 'wf-pod': wf('wf-pod', 'PODEMO WF'), 'wf-mobl': wf('wf-mobl', 'MOBL WF', otherValidators), 'wf-plat': wf('wf-plat', 'PLAT WF') },
     workflowSchemes: { 'wf-pod': workflowShared ? ['10203', '10001'] : ['10203'], 'wf-mobl': ['10001'], 'wf-plat': [] },
   };
+  if (many) {
+    // A realistic mix: one more eligible software project, one sharing MOBL's scheme, one with per-type
+    // workflows, one team-managed.
+    Object.assign(db.projects, {
+      MP: { id: '10300', key: 'MP', name: 'Mobile Payments' },
+      TD: { id: '10002', key: 'TD', name: 'Team Delta' },
+      SD: { id: '10400', key: 'SD', name: 'Service Desk' },
+      TM: { id: '10500', key: 'TM', name: 'Team Managed', style: 'next-gen' },
+    });
+    db.projects.PODEMO.name = 'Proof of Done Demo';
+    db.projects.MOBL.name = 'Mobile';
+    db.schemes['10001'].projects.push('10002');
+    db.schemes['10300'] = { id: 10300, name: 'MP: Scheme', defaultWorkflow: 'MP WF', issueTypeMappings: {}, projects: ['10300'] };
+    db.schemes['10400'] = { id: 10400, name: 'SD: Scheme', defaultWorkflow: 'SD WF', issueTypeMappings: { '10002': 'SD Other' }, projects: ['10400'] };
+    db.workflows['wf-mp'] = wf('wf-mp', 'MP WF');
+    db.workflowSchemes['wf-mp'] = ['10300'];
+  }
   const calls = [];
   const reply = (status, body) => ({ ok: status < 300, status, text: async () => (body === undefined ? '' : JSON.stringify(body)) });
   const requester = async (path, init = {}) => {
@@ -37,9 +54,14 @@ export function makeWorkflowJira({ schemeShared = false, workflowShared = false,
     const body = init.body ? JSON.parse(init.body) : undefined;
     calls.push({ method, path, body });
     let m;
+    if (path.startsWith('/rest/api/3/project/search')) {
+      const values = Object.values(db.projects).map((p) => ({ id: p.id, key: p.key, name: p.name || p.key, style: p.style || 'classic' })).sort((a, b) => a.key.localeCompare(b.key));
+      return reply(200, { values, isLast: true, startAt: 0 });
+    }
     if ((m = path.match(/^\/rest\/api\/3\/project\/([A-Z]+)$/))) return db.projects[m[1]] ? reply(200, db.projects[m[1]]) : reply(404, {});
     if ((m = path.match(/^\/rest\/api\/3\/workflowscheme\/project\?projectId=(\d+)$/))) {
       const s = Object.values(db.schemes).find((x) => x.projects.includes(m[1]));
+      if (!s) return reply(200, { values: [] });
       const { projects, ...scheme } = s;
       return reply(200, { values: [{ projectIds: projects, workflowScheme: scheme }] });
     }

@@ -7,7 +7,7 @@ import { SEED_VERSION } from './core/seedPlan';
 import { getPanelState, acceptRequirements, recordCheck, recordOverride } from './core/state';
 import { resetDemo } from './core/seed';
 import { asAppRequester, asAdminRequester, appIds, gateLock, gateResults } from './forge/adapters';
-import { gateKeyFor, gateKeyFrom, inspectGate, withSafetyCheck } from './core/gateSetup';
+import { gateKeyFor, gateKeyFrom, listGateProjects, withSafetyCheck, PROJECT_KEY_RE } from './core/gateSetup';
 
 const resolver = new Resolver();
 const seedQueue = new Queue({ key: 'seed-queue' });
@@ -73,24 +73,27 @@ const gateKey = (context) => {
   try { const { appId, environmentId } = appIds(); return gateKeyFor(appId, environmentId); } catch { return gateKeyFrom(context?.localId); }
 };
 resolver.define('gateStatus', async ({ context }) => {
+  if (!isSetupPage(context)) throw new Error('Only the setup page can read the gate status.');
   const key = gateKey(context);
-  const [info, last] = await Promise.all([
-    inspectGate(asAdminRequester, key).catch((e) => ({ safe: false, reason: String(e?.message || e) })),
+  const [list, last] = await Promise.all([
+    listGateProjects(asAdminRequester, key).catch((e) => ({ error: String(e?.message || e) })),
     gateResults.get(),
   ]);
-  return { safe: info.safe, needsDemo: Boolean(info.needsDemo), attached: Boolean(info.attached), reason: info.reason || null, transitions: info.doneTransitions || [], workflow: info.workflow?.name || null, last: last || null };
+  return { ...list, last: last || null };
 });
-const runGate = (action) => async ({ context }) => {
+const runGate = (action) => async ({ payload, context }) => {
   if (!isSetupPage(context)) throw new Error('Only the setup page can change the gate.');
-  if (!(await gateLock.acquire())) return { status: 'running' };
+  const projectKey = String(payload?.projectKey || '');
+  if (!PROJECT_KEY_RE.test(projectKey)) throw new Error('Choose a project.');
+  if (!(await gateLock.acquire())) return { status: 'running', projectKey };
   try {
-    const result = await withSafetyCheck(asAdminRequester, gateKey(context), action);
-    const record = { action, ...result, at: new Date().toISOString() };
+    const result = await withSafetyCheck(asAdminRequester, gateKey(context), action, projectKey);
+    const record = { action, projectKey, ...result, at: new Date().toISOString() };
     console.log(JSON.stringify({ evt: 'gate', ...record }));
     await gateResults.set(record);
     return record;
   } catch (e) {
-    const record = { action, status: 'failed', error: String(e?.message || e), at: new Date().toISOString() };
+    const record = { action, projectKey, status: 'failed', error: String(e?.message || e), at: new Date().toISOString() };
     console.log(JSON.stringify({ evt: 'gate', ...record }));
     await gateResults.set(record);
     return record;

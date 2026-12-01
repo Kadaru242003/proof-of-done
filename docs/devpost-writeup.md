@@ -11,17 +11,17 @@ Proof of Done checks that work moved to Done in Jira is backed by real evidence,
 
 - Reads the acceptance criteria in a work item's description and proposes, for each criterion, what evidence would show it is met: a linked doc, a check recorded as PASS, a resolved linked item, no open blocker, a field value or an attachment. Suggestions come from Forge LLMs (Atlassian-hosted), with a rule-based fallback. One click on "Accept all" and a person approves them.
 - Decides the verdict with fixed rules, never AI: Verified, Unverified or Contradicted (a newer FAIL than the latest PASS, or an open blocker). The same evidence always gives the same verdict and the same words, and each verdict is tied to a fingerprint of the evidence it was based on.
-- Adds a Done gate to the workflow. Moving an item to Done is blocked unless it is Verified or a person overrides with a written reason. The block message says exactly what is missing.
+- Adds a Done gate to the workflow of any project an admin chooses (the demo project, or a team's own project whose workflow is not shared). Moving an item to Done is blocked unless it is Verified or a person overrides with a written reason; items without acceptance criteria move as before. The block message says exactly what is missing.
 - Keeps an audit trail without storing personal data: recording a check or an override posts a Jira comment that names the person, and the app stores only the comment's ID. If the comment is deleted, that record no longer counts. An override only applies to the evidence it was given for; if the evidence changes, the gate blocks again.
 - Puts agent claims next to the evidence. When an app account such as a coding agent comments that work is done, the panel, the gate and the Verifier show the claim beside what the evidence actually says. Comments are never evidence.
-- Gives agents a way to check before they claim: the Verify completion action rebuilds the evidence and answers whether the item's criteria are backed and whether the Done gate would allow the move. Our Verifier agent in Rovo uses it, and customers can add it to their own agents in Rovo Studio.
+- Gives agents a way to check before they claim: the Verify completion action rebuilds the evidence and answers whether the item's criteria are backed and whether the Done gate would allow the move. Our Verifier agent in Rovo uses it, and customers can add it to their own agents in Rovo Studio, so a coding agent can check its own work before saying it is done, with no person clicking.
 
 ## How we built it
 - Forge, Runs on Atlassian eligible, no external servers: a Jira issue panel and admin page (UI Kit), a Jira workflow validator for the Done gate, a Rovo agent with two actions, a rovo:mcp module that offers Verify completion as a tool, a Jira event trigger that keeps verdicts fresh, a queue consumer for the demo seed, Forge LLMs and Forge storage.
 - The core is plain, dependency-free JavaScript with the Jira calls injected, so it is tested against an in-memory Jira: evidence extraction, verdict rules, the gate, overrides, audit comments, the demo seed and reset, workflow setup and agent checks.
 - Verdicts are deterministic: the evidence is reduced to a canonical snapshot and hashed. Comments, status and timestamps that no rule uses are kept out of the fingerprint.
 - Cost controls for Forge LLMs: answers cached by criteria, temperature 0, capped output, 30 calls per site per day and 200 per month, a per-site switch and a global kill switch.
-- Attaching the gate is safe by design: setup only ever changes the demo project's own workflow, stops and explains if that workflow is shared, is safe to run twice, and fingerprints every other workflow before and after to prove nothing else changed.
+- Attaching the gate is safe by design: setup lists only projects whose workflow belongs to them alone, changes only the chosen project's workflow, is safe to run twice, and fingerprints every other workflow before and after to prove nothing else changed. Which projects have the gate is read live from their workflows; nothing about it is stored.
 
 ## Challenges we ran into
 - Confluence page titles. Jira does not give an app the titles of Confluence pages linked through Jira's own "Link page" option, because the app cannot open them. We tried reading them as the person viewing the panel, measured that it does not work, and removed that code. Pages added with "Add web link" work, and the panel says exactly how the title was read: "Confluence page on this site (linked as a web link, title as entered)".
@@ -38,8 +38,8 @@ Proof of Done checks that work moved to Done in Jira is backed by real evidence,
 Agents make "done" cheap to say. The useful thing an app can do is make it cheap to check, and to be honest about what it checked: a linked doc check proves a document with the right title is linked, not what it says.
 
 ## What's next
-- Attach the gate to any project's workflow from the setup page, with the same safety checks.
-- More evidence types from the development panel: merged pull requests and passing builds.
+- Pull request merged and build passed as automatic evidence, read from Jira's development information.
+- Attaching the gate to projects with shared or per-type workflows, with the same safety proof.
 - Reading Confluence content directly, if Atlassian allows cross-product reads from a Jira app.
 
 ## Built with
@@ -54,4 +54,4 @@ Rule: "projects that use a Forge app including the rovo:agent module, the rovo:a
 ## Limitations (stated in the testing instructions too)
 - Linked doc checks that a document with the required title is linked, not its contents.
 - Confluence pages count when added with "Add web link"; pages linked with Jira's own "Link page" option count for nothing, and the panel says the title cannot be read.
-- The Done gate is attached only to the demo project's workflow from the setup page.
+- Setup can attach the gate only to projects whose workflow is not shared with another project and that use one workflow for all work types; it never changes the others.

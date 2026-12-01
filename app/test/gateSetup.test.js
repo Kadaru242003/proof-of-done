@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { makeWorkflowJira } from './fakeWorkflows';
-import { gateKeyFrom, inspectGate, attachGate, removeGate, withSafetyCheck, otherWorkflowsSnapshot } from '../src/core/gateSetup';
+import { gateKeyFrom, inspectGate, attachGate, removeGate, withSafetyCheck, otherWorkflowsSnapshot, listGateProjects } from '../src/core/gateSetup';
 
 const LOCAL_ID = 'ari:cloud:ecosystem::extension/app-1/env-dev/static/pod-setup';
 const KEY = 'ari:cloud:ecosystem::extension/app-1/env-dev/static/pod-done-gate';
@@ -129,5 +129,55 @@ describe('before the demo data exists', () => {
     delete j.db.projects.PODEMO;
     const i = await inspectGate(j.requester, KEY);
     expect(i).toMatchObject({ safe: false, needsDemo: true, reason: 'Create the demo data first, then attach the gate.' });
+  });
+});
+
+describe('gate on any eligible project', () => {
+  it('lists only projects the gate can safely go on, demo first, and counts the rest by reason', async () => {
+    const j = makeWorkflowJira({ many: true });
+    const r = await listGateProjects(j.requester, KEY);
+    expect(r.available.map((p) => p.key)).toEqual(['PODEMO', 'MP']);
+    expect(r.unavailable).toEqual({ teamManaged: 1, shared: 2, perType: 1, other: 0 });
+    expect(r.demoExists).toBe(true);
+    expect(j.calls.some((c) => c.method === 'POST' && c.path === '/rest/api/3/workflows/update')).toBe(false);
+  });
+
+  it('attaching to another project changes only that project\'s workflow, and the safety check proves it', async () => {
+    const j = makeWorkflowJira({ many: true });
+    const r = await withSafetyCheck(j.requester, KEY, 'attach', 'MP');
+    expect(r).toMatchObject({ status: 'attached', safety: { unchanged: true } });
+    expect(ours(j.db.workflows['wf-mp'])).toEqual(['Done']);
+    expect(ours(j.db.workflows['wf-pod'])).toEqual([]);
+    expect(ours(j.db.workflows['wf-mobl'])).toEqual([]);
+    const list = await listGateProjects(j.requester, KEY);
+    expect(list.available.find((p) => p.key === 'MP').attached).toBe(true);
+    expect(list.available.find((p) => p.key === 'PODEMO').attached).toBe(false);
+  });
+
+  it('remove works per project and leaves the others attached', async () => {
+    const j = makeWorkflowJira({ many: true });
+    await attachGate(j.requester, KEY, 'MP');
+    await attachGate(j.requester, KEY, 'PODEMO');
+    const r = await removeGate(j.requester, KEY, 'MP');
+    expect(r.status).toBe('removed');
+    expect(ours(j.db.workflows['wf-mp'])).toEqual([]);
+    expect(ours(j.db.workflows['wf-pod'])).toEqual(['Done']);
+  });
+
+  it('refuses shared, per-type and unknown projects without writing anything', async () => {
+    const j = makeWorkflowJira({ many: true });
+    expect((await attachGate(j.requester, KEY, 'TD')).reason).toContain('shared with other projects');
+    expect((await attachGate(j.requester, KEY, 'SD')).reason).toContain('different workflows per work type');
+    expect((await attachGate(j.requester, KEY, 'NOPE')).reason).toContain('was not found');
+    expect((await attachGate(j.requester, KEY, 'bad key')).reason).toBe('Invalid project key.');
+    expect(j.calls.some((c) => c.path === '/rest/api/3/workflows/update')).toBe(false);
+  });
+
+  it('before the demo exists, the demo project is simply missing from the list', async () => {
+    const j = makeWorkflowJira({ many: true });
+    delete j.db.projects.PODEMO;
+    const r = await listGateProjects(j.requester, KEY);
+    expect(r.demoExists).toBe(false);
+    expect(r.available.map((p) => p.key)).toEqual(['MP']);
   });
 });

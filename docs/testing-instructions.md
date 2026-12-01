@@ -1,18 +1,16 @@
 # Proof of Done: testing instructions
 
-Draft. Remove this line at submission.
-
 Proof of Done checks that work moved to Done has real evidence behind it, whether a coding agent or a person did the work. Setup takes about 2 minutes, the short path 3 minutes, and the full walkthrough about 10.
 
 ## 1. Install
 You need Jira admin rights on the site.
-1. Open the installation link: [added after the clean-install test].
+1. Open the installation link given in the Devpost submission ("URL to an installation link").
 2. Choose your Jira site and accept the permissions.
 
 ## 2. Set up (about 2 minutes)
 1. In Jira, click the gear icon at the top right, then Apps. In the left menu, under Apps, click "Proof of Done setup".
 2. Click "Create demo data". It takes about 30 seconds and the page updates by itself. This creates the project "Proof of Done Demo" (key PODEMO) with 7 demo work items (PODEMO-3 to PODEMO-9) and 2 helper items (PODEMO-1 and PODEMO-2).
-3. Under "Done gate", click "Attach gate". The page confirms it and shows "Other projects unchanged: N workflows checked". The gate is added only to the Proof of Done Demo project's workflow. If that workflow is shared with another project, setup changes nothing and explains why.
+3. Under "Done gate", click "Attach gate" next to PODEMO. The page confirms it and shows "Other projects unchanged: N workflows checked". The list under "Done gate" shows every project whose workflow belongs to that project alone; projects that share a workflow, use different workflows per work type or are team-managed are counted but never changed.
 
 ## Opening the Proof of Done panel
 On a work item, click the Apps button under the title (the hexagon icon, next to the + button), then "Proof of Done". Do this once per work item; after that the panel stays open on that item, below Linked work items.
@@ -62,6 +60,9 @@ The panel works on work items in any project, not just the demo.
 2. Open the Proof of Done panel and click "Re-check". It suggests evidence for each criterion. Click "Accept all" and see the verdict.
 3. The Done gate is attached only to the Proof of Done Demo project, so your own projects are never blocked. On your own items the panel reports the verdict without blocking anything.
 
+## 5b. Try the gate on one of your own projects (optional)
+On the setup page, the Done gate list also shows your own projects that can take the gate (on a fresh demo site, usually a few software projects). Click "Attach gate" next to one, add an "Acceptance criteria" list to one of its work items, and try to move that item to Done. Work items without an acceptance criteria section move to Done as before, so the rest of that project is not affected. Click "Remove gate" next to the project when you are done.
+
 ## 6. Rules the gate follows
 - The gate checks only work items that have an acceptance criteria section in the description. Items without one have nothing to verify and pass, and the panel shows "No acceptance criteria to verify". The two helper items pass for this reason.
 - If an item's acceptance criteria section is removed after its evidence was set up, the gate blocks it until the section is restored or someone overrides with a reason.
@@ -78,5 +79,5 @@ On the setup page, click "Reset demo". It puts the 7 demo items back to their st
 Suggestions use Forge LLMs (Atlassian-hosted). Only the work item summary, the acceptance criteria text and the names of this site's link types are sent. Limits: 30 requests a day and 200 a month per site. When a limit is reached, or if you turn AI suggestions off on the setup page, rule-based suggestions are used and show as "Rule suggested".
 
 ## 9. Before uninstalling
-1. On the setup page, click "Remove gate". All PODEMO items can then move to Done freely.
-2. If you already uninstalled: in Jira, click the gear icon, then Work items, then Workflows in the left menu. Search for PODEMO and open "Software Simplified Workflow for Project PODEMO", select the Done transition, open its validators, delete "Proof of Done gate" and update the workflow. Other projects are not affected, because the gate was only ever added to this one workflow.
+1. On the setup page, click "Remove gate" next to every project marked "Attached". Their work items can then move to Done freely.
+2. If you already uninstalled: in Jira, click the gear icon, then Work items, then Workflows in the left menu. For each project you attached the gate to, search for the project key, open its workflow (for the demo, "Software Simplified Workflow for Project PODEMO"), select the Done transition, open its validators, delete "Proof of Done gate" and update the workflow. Projects you never attached the gate to are not affected.

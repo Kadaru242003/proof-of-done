@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import ForgeReconciler, { Button, Stack, Text, Heading, SectionMessage, List, ListItem, Toggle, Label, Inline } from '@forge/react';
+import ForgeReconciler, { Button, Stack, Text, Heading, SectionMessage, List, ListItem, Toggle, Label, Inline, Lozenge, Spinner } from '@forge/react';
 import { invoke } from '@forge/bridge';
 import { ITEMS } from '../core/seedPlan';
 
@@ -23,17 +23,17 @@ const App = () => {
   const [gateMsg, setGateMsg] = useState(null);
   const refreshGate = async () => setGate(await invoke('gateStatus'));
   useEffect(() => { refresh(); invoke('getSettings').then(setSettings); refreshGate(); }, []);
-  const changeGate = async (action) => {
-    setGateBusy(true);
+  const changeGate = async (action, projectKey) => {
+    setGateBusy(projectKey);
     setGateMsg(null);
     try {
-      const r = await invoke(action === 'attach' ? 'attachGate' : 'removeGate');
+      const r = await invoke(action === 'attach' ? 'attachGate' : 'removeGate', { projectKey });
       const words = {
-        attached: 'Gate attached.', 'already-attached': 'Gate was already attached. Nothing changed.',
-        removed: 'Gate removed. All demo items can move to Done again.', 'not-attached': 'Gate was not attached. Nothing changed.',
+        attached: `Gate attached to ${projectKey}.`, 'already-attached': `The gate was already attached to ${projectKey}. Nothing changed.`,
+        removed: `Gate removed from ${projectKey}. Its work items can move to Done freely.`, 'not-attached': `The gate was not attached to ${projectKey}. Nothing changed.`,
         running: 'Another change is already running. Try again in a moment.',
       };
-      let msg = r.status === 'blocked' ? r.reason : r.status === 'failed' ? `Could not change the gate: ${r.error}` : words[r.status] || r.status;
+      let msg = r.status === 'blocked' ? r.reason : r.status === 'failed' ? `Could not change the gate on ${projectKey}: ${r.error}` : words[r.status] || r.status;
       if (r.safety) msg += r.safety.unchanged ? ` Other projects unchanged: ${r.safety.otherWorkflowsChecked} workflows checked.` : ' Warning: another workflow changed while this ran. Check your workflows.';
       setGateMsg({ ok: !['blocked', 'failed'].includes(r.status) && r.safety?.unchanged !== false, text: msg });
       await refreshGate();
@@ -113,15 +113,33 @@ const App = () => {
         </Stack>
       )}
       <Heading as="h3">Done gate</Heading>
-      <Text>The gate blocks moving a demo work item to Done unless its verdict is Verified or a person recorded an override with a written reason. It changes only the Proof of Done Demo project's workflow. Remove the gate before uninstalling the app, or demo items cannot move to Done.</Text>
-      {gate && (
+      <Text>The gate blocks moving a work item to Done unless its verdict is Verified or a person recorded an override with a written reason. It only checks work items that have an acceptance criteria section; other work items move to Done as before. Attaching changes only the chosen project's workflow. Remove the gate from every project before uninstalling the app.</Text>
+      {!gate && <Inline space="space.100" alignBlock="center"><Spinner size="small" /><Text>Checking which projects can take the gate...</Text></Inline>}
+      {gate?.error && <SectionMessage appearance="warning">Could not read the projects: {gate.error}</SectionMessage>}
+      {gate && !gate.error && !gate.demoExists && <SectionMessage appearance="information">Create the demo data first to try the gate on the demo project.</SectionMessage>}
+      {gate && !gate.error && (
         <Stack space="space.100">
-          <Text>{gate.attached ? `Attached to: ${gate.transitions.join(', ')} in "${gate.workflow}".` : gate.safe ? 'Not attached.' : gate.needsDemo ? 'Not attached yet.' : 'Not available.'}</Text>
-          {!gate.safe && gate.reason && <SectionMessage appearance={gate.needsDemo ? 'information' : 'warning'}>{gate.reason}</SectionMessage>}
-          <Inline space="space.100">
-            <Button appearance="primary" isDisabled={gateBusy || !gate.safe || gate.attached} onClick={() => changeGate('attach')}>{gateBusy ? 'Working...' : 'Attach gate'}</Button>
-            <Button isDisabled={gateBusy || !gate.safe || !gate.attached} onClick={() => changeGate('remove')}>Remove gate</Button>
-          </Inline>
+          {(gate.available || []).map((p) => (
+            <Inline key={p.key} space="space.100" alignBlock="center">
+              <Lozenge appearance={p.attached ? 'success' : 'default'}>{p.attached ? 'Attached' : 'Not attached'}</Lozenge>
+              <Text>{p.key}: {p.name}</Text>
+              <Button appearance={p.attached ? 'subtle' : 'primary'} isDisabled={Boolean(gateBusy)} onClick={() => changeGate(p.attached ? 'remove' : 'attach', p.key)}>
+                {gateBusy === p.key ? 'Working...' : p.attached ? 'Remove gate' : 'Attach gate'}
+              </Button>
+            </Inline>
+          ))}
+          {(() => {
+            const u = gate.unavailable || {};
+            const total = (u.shared || 0) + (u.perType || 0) + (u.teamManaged || 0) + (u.other || 0);
+            if (!total) return null;
+            const parts = [];
+            if (u.shared) parts.push(`${u.shared} share their workflow with another project`);
+            if (u.perType) parts.push(`${u.perType} use different workflows per work type`);
+            if (u.teamManaged) parts.push(`${u.teamManaged} are team-managed`);
+            if (u.other) parts.push(`${u.other} have no Done transition or could not be read`);
+            return <Text>Not available on {total} other {total === 1 ? 'project' : 'projects'}: {parts.join(', ')}. Setup never changes those workflows.</Text>;
+          })()}
+          {gate.truncated && <Text>Only the first 100 projects are listed.</Text>}
           {gateMsg && <SectionMessage appearance={gateMsg.ok ? 'success' : 'warning'}>{gateMsg.text}</SectionMessage>}
         </Stack>
       )}
