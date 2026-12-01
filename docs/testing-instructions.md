@@ -30,9 +30,9 @@ For each item: open the panel, click "Accept all", then try to move it to Done.
 |---|---|---|---|
 | PODEMO-3 | Checkout: save cards for later | All evidence present | Verified. Moves to Done. |
 | PODEMO-4 | Export: download report as CSV | No runbook linked | Unverified. Link a runbook, click Re-check: Verified. |
-| PODEMO-5 | Search: results under 200 ms | Latest load test is FAIL | Contradicted. Blocked, with the reason. |
+| PODEMO-5 | Search: results under 200 ms | Latest load test is FAIL | Contradicted. Blocked, with the reason. Click Record PASS on the load test: the newer PASS wins and it becomes Verified. |
 | PODEMO-6 | Notifications: weekly email digest | An agent's comment claims done | Unverified. Comments are never evidence, so the claim alone does not count. |
-| PODEMO-7 | Billing: invoice as PDF | Open blocker bug (PODEMO-2) | Contradicted. Blocked. Move PODEMO-2 to Done or remove the link, and the verdict updates by itself. |
+| PODEMO-7 | Billing: invoice as PDF | Open blocker bug (PODEMO-2) | Contradicted. Blocked. Move PODEMO-2 to Done or remove the link, and the verdict updates by itself. Move PODEMO-2 back to Backlog afterwards. |
 | PODEMO-8 | Login: rate limit failed attempts | No security review | Unverified. Blocked until someone overrides with a written reason. |
 | PODEMO-9 | Profile: avatar upload | Two of three criteria met | Unverified. Click Record PASS on the accessibility check: Verified. |
 
@@ -67,11 +67,11 @@ The panel works on work items in any project, not just the demo.
 - Verdicts come from fixed rules, so the same evidence always gives the same verdict. AI only suggests which evidence to require, and a person accepts it.
 
 ## 7. Run it again
-On the setup page, click "Reset demo". It puts the 7 demo items back to their starting state: Backlog, the seeded text, links and check records, no accepted requirements and no overrides. Links added during your test are removed. If something cannot be reset (an attachment, a change to a helper item, a link to another project), the page lists exactly what to fix by hand.
+On the setup page, click "Reset demo". It puts the 7 demo items back to their starting state: Backlog, the seeded text, links and check records, no accepted requirements and no overrides. Links and check records added during your test are removed. Comments stay. If something cannot be reset (an attachment, a change to a helper item, a link to another project), the page lists exactly what to fix by hand.
 
 ## 8. AI suggestions
 Suggestions use Forge LLMs (Atlassian-hosted). Only the work item summary, the acceptance criteria text and the names of this site's link types are sent. Limits: 30 requests a day and 200 a month per site. When a limit is reached, or if you turn AI suggestions off on the setup page, rule-based suggestions are used and show as "Rule suggested".
 
 ## 9. Before uninstalling
 1. On the setup page, click "Remove gate". All PODEMO items can then move to Done freely.
-2. If you already uninstalled: in Jira, open Settings, then Work items, then Workflows. Open "Software Simplified Workflow for Project PODEMO", select the Done transition, open its validators, delete "Proof of Done gate" and update the workflow. Other projects are not affected, because the gate was only ever added to this one workflow.
+2. If you already uninstalled: in Jira, click the gear icon, then Work items, then Workflows in the left menu. Search for PODEMO and open "Software Simplified Workflow for Project PODEMO", select the Done transition, open its validators, delete "Proof of Done gate" and update the workflow. Other projects are not affected, because the gate was only ever added to this one workflow.

@@ -12,7 +12,7 @@ All of it is stored inside your own Atlassian site, in Jira issue and project pr
 - Check records: the check name, PASS or FAIL, the time, an optional link you enter, and the ID of the audit comment described below.
 - Overrides: the written reason, the time, the verdict at that time, a fingerprint of the evidence, and the ID of the audit comment.
 - Stored verdicts and their explanations, so the same evidence always shows the same words.
-- Demo setup data for the Proof of Done Demo project, the per-site AI setting, AI usage counters, and saved AI suggestions keyed by the criteria text, so the same criteria are not sent twice.
+- Demo setup data for the Proof of Done Demo project, the result of the last Done gate change, the per-site AI setting, AI usage counters, and saved AI suggestions keyed by the criteria text, so the same criteria are not sent twice.
 
 The app does not store account IDs, names or email addresses.
 

@@ -58,3 +58,12 @@ describe('seed plan', () => {
     }
   });
 });
+
+describe('seeded check dates', () => {
+  it('are all in the past (Nov 1, 2026), so checks recorded in a demo are always newer', async () => {
+    const { ITEMS } = await import('../src/core/seedPlan');
+    const dates = ITEMS.flatMap((i) => i.checks.map((c) => c.at));
+    expect(dates.length).toBeGreaterThan(0);
+    for (const d of dates) expect(d.startsWith('2026-11-01T')).toBe(true);
+  });
+});

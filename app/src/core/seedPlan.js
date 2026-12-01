@@ -7,12 +7,13 @@
 // Served by GitHub Pages from docs/. github.io links render as plain web links in Jira (checked Nov 28).
 export const DOCS_BASE = 'https://kadaru242003.github.io/proof-of-done/demo/';
 export const docUrl = (file) => DOCS_BASE + file.replace(/\.md$/, '.html');
-export const SEED_VERSION = 's4';
+export const SEED_VERSION = 's5'; // s5: seeded check records dated Nov 1, 2026, always in the past
 export const PROJECT_KEY = 'PODEMO';
 export const PROJECT_NAME = 'Proof of Done Demo';
 
-// Fixed timestamps keep check-record order identical on every site.
-const T = (h, m = 0) => `2026-12-01T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00.000Z`;
+// Fixed timestamps keep check-record order identical on every site. They are in the past, so a check
+// someone records during a demo is always newer than the seeded ones.
+const T = (h, m = 0) => `2026-11-01T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00.000Z`;
 
 export const HELPERS = {
   qaTask: { summary: 'QA: regression pass for saved cards', type: 'Task', resolve: true },

@@ -109,7 +109,7 @@ describe('runSeed: content', () => {
     const r = await seed(jira);
     const checks = jira.db.issueProps[`${r.items.failAfterPass}:proof-of-done-checks`];
     expect(checks.map((c) => c.result)).toEqual(['PASS', 'FAIL']);
-    expect(checks[0].at).toBe('2026-12-01T09:00:00.000Z');
+    expect(checks[0].at).toBe('2026-11-01T09:00:00.000Z');
   });
 
   it('never writes accepted requirements: the demo starts at Accept all', async () => {
@@ -261,5 +261,16 @@ describe('resetDemo', () => {
 
   it('refuses when there is no demo data', async () => {
     await expect(resetDemo({ requester: makeFakeJira().requester })).rejects.toThrow('Create the demo data first');
+  });
+});
+
+describe('reset wording for Jira Confluence links', () => {
+  it('says "a Confluence page link" instead of the placeholder title', async () => {
+    const jira = makeFakeJira();
+    const r = await seed(jira);
+    const k = r.items.waitsForConfluence;
+    jira.db.remote[k] = [{ id: 901, globalId: 'appId=x&pageId=1', relationship: 'Wiki Page', application: { type: 'com.atlassian.confluence' }, object: { title: 'Wiki Page', url: 'https://s.atlassian.net/wiki/pages/viewpage.action?pageId=1' } }];
+    const out = await resetDemo({ requester: jira.requester });
+    expect(out.changed).toContain(`${k}: removed a Confluence page link`);
   });
 });

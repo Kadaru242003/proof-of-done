@@ -5,6 +5,7 @@ import { ITEMS, HELPERS, SEED_VERSION, PROJECT_KEY, PROJECT_NAME, docUrl } from 
 import { PROP_CHECKS, PROP_REQUIREMENTS, PROP_OVERRIDE } from './collect';
 import { parseCriteria } from './criteria';
 import { suggestAll } from './suggest';
+import { isPlaceholderTitle } from './evidence';
 
 export const PROJECT_PROP = 'proof-of-done-seed';
 const TEMPLATE = 'com.pyxis.greenhopper.jira:gh-simplified-kanban-classic';
@@ -229,7 +230,8 @@ async function resetItem(jira, item, key, helpers) {
     for (const l of links) {
       if (keep.has(l.globalId)) continue;
       await jira.must(`/rest/api/3/issue/${key}/remotelink/${l.id}`, 'DELETE');
-      changed.push(`${key}: removed link "${l.object?.title || l.object?.url || l.id}"`);
+      const label = l.application?.type === 'com.atlassian.confluence' && isPlaceholderTitle(l) ? 'a Confluence page link' : `link "${l.object?.title || l.object?.url || l.id}"`;
+      changed.push(`${key}: removed ${label}`);
     }
     await upsertDocLinks(jira, key, item);
   });
