@@ -11,20 +11,37 @@ Source: official Codegeist 2026 rules and Atlassian answers on the developer for
 6. Judges install the production version on demo sites with Rovo and Forge LLMs available.
 7. Setup instructions must cover every configuration step, including attaching the gate to a workflow.
 
-## Pre-submission checklist
-- [ ] Production deployed from the tagged commit; forge eligibility says eligible.
-- [ ] Installation link created from production and tested on a clean install.
-- [ ] Production LLM kill switch ON (LLM_ENABLED=true in production, redeployed). Keep it on through Feb 15 (see note).
-- [ ] Per-site cap active in production: logs show the counter and cap state after a test call.
-- [ ] Payment method on the Developer Space, valid through Feb 2027.
-- [ ] Seed on a fresh install gives PODEMO "Proof of Done Demo" and the 7 planned verdicts.
-- [ ] Panel verified on at least 3 of the site's own demo issues (not PODEMO), shown in the video.
-- [ ] AI agreement on all seeded criteria is 100% in the live check (video shows "AI suggested" on every line).
-- [ ] Testing instructions cover: install, seed, attaching the gate to a workflow, the optional Confluence step, the seeded-items disclosure.
-- [ ] Repo public, history scanned for secrets, demo pages live on GitHub Pages.
+## Pre-submission checklist (final order, Dec 14 to 19)
+Code and app
+- [ ] All tests pass; forge lint clean; forge eligibility says eligible for Runs on Atlassian.
+- [ ] Production deployed from a tagged commit (git tag submission-1, pushed).
+- [ ] Production LLM kill switch ON: forge variables set --environment production LLM_ENABLED true, then forge deploy --environment production. Keep it on through Feb 15.
+- [ ] Per-site cap active in production: logs show an "evt":"llm" line with the counter after one live suggestion.
+- [ ] Payment method on the Developer Space valid through Feb 2027.
+- [ ] Spike app (proof-of-done-spike) uninstalled from the dev site and deleted from the developer console.
+
+Repo and hosting
+- [ ] History scanned for secrets (gitleaks or trufflehog on the full history); npm audit reviewed.
+- [ ] Repo made public; GitHub Pages serving docs/ (demo pages and privacy.html load).
+- [ ] Distribution details updated: privacy policy URL from the gist to the GitHub Pages page; support contact to the repo's Issues page.
+
+Final clean install (one combined test, second account, fresh state)
+- [ ] Installation link from production installs cleanly; seed gives PODEMO "Proof of Done Demo" and the 7 planned verdicts.
+- [ ] AI suggested on every seeded line (100% agreement) with production LLM on.
+- [ ] Gate attach, block, override, Reset, Remove and re-attach all pass.
+- [ ] Verifier: "Can PODEMO-6 move to Done?" answered word for word; an unknown key answers "no access".
+- [ ] Verify completion added to a custom agent in Rovo Studio and answers.
+- [ ] Panel checked on at least 3 work items outside PODEMO.
+
+Submission
+- [ ] Testing instructions: installation link added, "Draft" line removed, Rovo Studio steps confirmed.
 - [ ] Video under 5 minutes (target 3), public on YouTube, no third-party trademarks or music.
-- [ ] Every number identical across video, write-up and bonus write-up.
-- [ ] Bonus write-up for Best Agents matches the rule wording.
+- [ ] Every number identical across video, write-up, bonus write-up and testing instructions.
+- [ ] Bonus write-up matches the rule wording for the chosen bonus.
+- [ ] Submitted by Dec 19; edits allowed until Dec 22, 12:00 PM PT.
+
+After submission
+- [ ] App, installation link and LLM keep working through Feb 15 (check weekly).
 - [ ] CI token revoked only after Feb 15.
 
 Note on dates: item 6 of the rules review says keep the LLM on through Feb 3 (end of judging); item 2 says everything must work through Feb 15 (winner verification). Recommendation: keep it on through Feb 15. Expected cost is a few dollars, and the per-site cap still applies.

@@ -1,8 +1,21 @@
-# proof-of-done
+# Proof of Done for Jira
 
-Proof of Done for Jira: checks that a work item's "Done" is backed by evidence before it closes. AI proposes, rules decide, a human approves. Built on Atlassian Forge for Codegeist 2026.
+Proof of Done checks that work moved to Done in Jira is backed by real evidence, whether a coding agent or a person did the work. AI proposes, rules decide, a person approves. Built on Atlassian Forge for Codegeist 2026.
 
-Status: technical spike in progress (see spike/SPIKE.md). The real app is not built yet.
+## What it does
+- Reads a work item's acceptance criteria and proposes the evidence each one needs (Forge LLMs, Atlassian-hosted, with a rule-based fallback). One click accepts them.
+- Decides the verdict with fixed rules: Verified, Unverified or Contradicted. Same evidence, same verdict, same words.
+- A Done gate on the workflow blocks Done until the item is Verified or a person overrides with a written reason.
+- Audit comments name who recorded a check or an override; the app stores no account IDs.
+- Shows agents' "done" claims next to the evidence, and gives agents a Verify completion action (also a Rovo Studio tool) to check before they claim.
+
+## Try it
+- Installation link: added at submission.
+- Testing instructions: [docs/testing-instructions.md](docs/testing-instructions.md)
+- Privacy: [docs/privacy.md](docs/privacy.md)
+
+## How it is built
+Forge app, Runs on Atlassian eligible, no external servers. Jira issue panel and admin page (UI Kit), workflow validator (the Done gate), Rovo agent and actions, rovo:mcp tool, Jira event trigger, queue consumer, Forge LLMs and Forge storage. The core logic in app/src/core is plain JavaScript with the Jira calls injected, tested with Vitest against an in-memory Jira (cd app && npm test). Specs and decisions: docs/spec-1 to spec-4.
 
 ## Cost controls
 
