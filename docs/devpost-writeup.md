@@ -7,7 +7,7 @@ Rule check before submitting: every number and claim here must match the video, 
 Coding agents now say "done" in Jira. Proof of Done checks the evidence first: a Done gate, rules-based verdicts and an audit trail, with an action any Rovo agent can call. Runs on Atlassian.
 
 ## Inspiration
-"Done" is the most trusted word in Jira and the least checked. More and more work is moved to Done by coding agents and busy people alike, often with nothing behind it but a comment like "implemented and tested, ready to close". Picture a sprint review: a ticket says "Done", the agent's comment says "implemented and tested", and nobody can find the test run or the runbook. We wanted Jira to ask one question before work closes: where is the evidence? Our goal was to replace trust in the word "done" with a check anyone can repeat.
+"Done" is the most trusted word in Jira and the least checked. More and more work is moved to Done by coding agents and busy people alike, often with nothing behind it but a comment. Picture a sprint review: a ticket says "Done", the coding agent's comment says "implemented and tested, ready to close", and nobody can find the test run or the runbook. We wanted Jira to ask one question before work closes: where is the evidence? Our goal was to replace trust in the word "done" with a check anyone can repeat.
 
 ## What it does
 Proof of Done checks that work moved to Done in Jira is backed by real evidence, whether a coding agent or a person did the work.
