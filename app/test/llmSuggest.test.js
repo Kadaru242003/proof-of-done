@@ -28,9 +28,9 @@ function deps(over = {}) {
     monthly: { get: async (m) => months.get(m) || 0, increment: async (m) => { months.set(m, (months.get(m) || 0) + 1); } },
     chat: async (p) => { calls.push(p); return reply(good); },
     list: async () => ({ models: [
-      { model: 'claude-sonnet-5-5', status: 'active', class: 'sonnet', pricing: { outputCreditsPerMillionTokens: 20 } },
-      { model: 'claude-haiku-5-5', status: 'active', class: 'haiku', pricing: { outputCreditsPerMillionTokens: 5 } },
-      { model: 'claude-haiku-4-5-20251001', status: 'active', class: 'haiku', pricing: { outputCreditsPerMillionTokens: 10 } },
+      { model: 'model-c', status: 'active', class: 'large', pricing: { outputCreditsPerMillionTokens: 20 } },
+      { model: 'model-a', status: 'active', class: 'small', pricing: { outputCreditsPerMillionTokens: 5 } },
+      { model: 'model-b', status: 'active', class: 'small', pricing: { outputCreditsPerMillionTokens: 10 } },
     ] }),
     log: (l) => logs.push(l),
     siteId: 'site-1',
@@ -110,10 +110,10 @@ describe('limits', () => {
     expect(d._counts.get('2026-12-01')).toBe(1);
   });
 
-  it('calls with temperature 0 and capped output, on the cheapest active Haiku', async () => {
+  it('calls with temperature 0 and capped output, on the cheapest active model', async () => {
     const d = deps();
     await run(d);
-    expect(d._calls[0]).toMatchObject({ model: 'claude-haiku-5-5', temperature: 0, max_completion_tokens: MAX_OUTPUT_TOKENS });
+    expect(d._calls[0]).toMatchObject({ model: 'model-a', temperature: 0, max_completion_tokens: MAX_OUTPUT_TOKENS });
   });
 });
 
@@ -261,7 +261,7 @@ describe('plan pin (3a)', () => {
 });
 
 describe('pickModel', () => {
-  it('falls back to the fixed Haiku model when the list is empty', () => {
-    expect(pickModel({ models: [] })).toBe('claude-haiku-5-5');
+  it('has no model when the list is empty, so rules are used', () => {
+    expect(pickModel({ models: [] })).toBeNull();
   });
 });

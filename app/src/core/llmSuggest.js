@@ -9,7 +9,6 @@ export const PROMPT_VERSION = 'p3';
 export const DAILY_CAP = 30;
 export const MONTHLY_CAP = 200;
 export const MAX_OUTPUT_TOKENS = 400;
-export const FALLBACK_MODEL = 'claude-haiku-5-5';
 
 const TYPES = ['linkedDoc', 'checkRecorded', 'noOpenBlocker', 'linkedIssueResolved', 'fieldSet', 'attachment'];
 
@@ -120,11 +119,13 @@ export function parseReply(text, criteria, linkTypes = null) {
   return out;
 }
 
+// The cheapest active model in Atlassian's list for this app. Null if the list has none, and then the
+// rule-based suggester is used.
 export function pickModel(list) {
-  const haiku = (list?.models || []).filter((m) => m.status === 'active' && m.class === 'haiku');
-  if (!haiku.length) return FALLBACK_MODEL;
-  haiku.sort((a, b) => (a.pricing?.outputCreditsPerMillionTokens ?? 1e9) - (b.pricing?.outputCreditsPerMillionTokens ?? 1e9) || a.model.localeCompare(b.model));
-  return haiku[0].model;
+  const active = (list?.models || []).filter((m) => m.status === 'active' && m.model);
+  if (!active.length) return null;
+  active.sort((a, b) => (a.pricing?.outputCreditsPerMillionTokens ?? 1e9) - (b.pricing?.outputCreditsPerMillionTokens ?? 1e9) || a.model.localeCompare(b.model));
+  return active[0].model;
 }
 
 const withSource = (map, source) => Object.fromEntries(Object.entries(map).map(([k, v]) => [k, v ? { ...v, source } : null]));
@@ -180,10 +181,11 @@ export async function suggestRequirements({ summary, criteria, plan = null }, de
   await deps.monthly.increment(month);
 
   let response;
-  let model = FALLBACK_MODEL;
+  let model = null;
   let linkTypes = DEFAULT_LINK_TYPES;
   try {
-    try { model = pickModel(await deps.list()); } catch { model = FALLBACK_MODEL; }
+    try { model = pickModel(await deps.list()); } catch { model = null; }
+    if (!model) throw Object.assign(new Error('No model available'), { name: 'NoModel' });
     try { const lt = deps.linkTypes ? await deps.linkTypes() : null; if (lt?.length) linkTypes = lt; } catch { linkTypes = DEFAULT_LINK_TYPES; }
     response = await deps.chat({
       model, messages: buildPrompt(summary, criteria, linkTypes), temperature: 0, max_completion_tokens: MAX_OUTPUT_TOKENS,

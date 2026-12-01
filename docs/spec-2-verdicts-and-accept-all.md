@@ -48,7 +48,7 @@ Explanation: generated from the result by fixed templates, for example "Contradi
 
 - Input sent: only the work item summary and the criterion texts. No comments, no other fields, no user names.
 - Output: strict JSON, one requirement per criterion, validated against the six types. Anything invalid for a criterion falls back to the rule suggestion for that criterion.
-- Model: the cheapest active Haiku tier from the Forge LLMs model list (claude-haiku-5-5 at the time of writing), temperature 0, output capped at 400 tokens.
+- Model: the cheapest active model in the Forge LLMs model list, temperature 0, output capped at 400 tokens.
 - Cache: keyed by a hash of the summary, the criterion texts and the prompt version. A cache hit makes no call and is not counted.
 - Caps: 30 calls per site per day (counter in app storage, expires after 2 days); per-site toggle on the setup page; global kill switch LLM_ENABLED (off unless set to true). Any cap or failure falls back silently to the rules suggester.
 - Logs: one line per call: site ID, input tokens, output tokens, cached or not, cap state. No work item content.
