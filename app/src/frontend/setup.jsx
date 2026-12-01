@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import ForgeReconciler, { Button, Stack, Text, Heading, SectionMessage, List, ListItem, Toggle, Label, Inline, Lozenge, Spinner } from '@forge/react';
+import ForgeReconciler, { Button, Stack, Text, Heading, SectionMessage, List, ListItem, Toggle, Label, Inline, Lozenge, Spinner, Box, xcss } from '@forge/react';
 import { invoke } from '@forge/bridge';
 import { ITEMS } from '../core/seedPlan';
+
+const row = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius', padding: 'space.100' });
 
 const SUMMARY = Object.fromEntries(ITEMS.map((i) => [i.ref, i.summary]));
 const keyNum = (k) => Number(String(k).split('-')[1] || 0);
@@ -73,10 +75,11 @@ const App = () => {
     && r?.version === status?.currentVersion && !r?.nameNote;
   return (
     <Stack space="space.200">
+      <Heading as="h3">Demo data</Heading>
       <Text>Creates a demo project with 7 work items, one for each verdict outcome. Safe to click more than once.</Text>
-      <Button appearance="primary" isDisabled={busy || working || done} onClick={start}>
+      <Inline><Button appearance="primary" isDisabled={busy || working || done} onClick={start}>
         {working ? 'Working...' : done ? 'Demo data ready' : r?.version ? 'Update demo data' : 'Create demo data'}
-      </Button>
+      </Button></Inline>
       {status?.running && <SectionMessage appearance="information">Seeding in the background. This page updates every few seconds.</SectionMessage>}
       {r?.status === 'failed' && <SectionMessage appearance="error">Seed failed: {r.error} Click again to resume where it stopped.</SectionMessage>}
       {r?.status === 'blocked' && <SectionMessage appearance="warning">{r.error}</SectionMessage>}
@@ -95,7 +98,7 @@ const App = () => {
       {done && (
         <Stack space="space.100">
           <Text>Reset puts the 7 demo items back to their starting state: status Backlog, the seeded summary, description, links and check records, no accepted requirements and no overrides. Links and edits added during a demo are removed. Comments stay. Only the 7 demo items are changed.</Text>
-          <Button isDisabled={busy} onClick={async () => { setBusy(true); setResetMsg(null); try { setResetMsg(await invoke('resetDemo')); } catch (e) { setResetMsg({ status: 'failed', problems: [String(e?.message || e)] }); } finally { setBusy(false); } }}>{busy ? 'Resetting...' : 'Reset demo'}</Button>
+          <Inline><Button isDisabled={busy} onClick={async () => { setBusy(true); setResetMsg(null); try { setResetMsg(await invoke('resetDemo')); } catch (e) { setResetMsg({ status: 'failed', problems: [String(e?.message || e)] }); } finally { setBusy(false); } }}>{busy ? 'Resetting...' : 'Reset demo'}</Button></Inline>
           {resetMsg?.status === 'reset' && (
             <SectionMessage appearance="success">
               <Text>All 7 demo items are back to their starting state.</Text>
@@ -119,13 +122,17 @@ const App = () => {
       {gate && !gate.error && (
         <Stack space="space.100">
           {(gate.available || []).map((p) => (
-            <Inline key={p.key} space="space.100" alignBlock="center">
-              <Lozenge appearance={p.attached ? 'success' : 'default'}>{p.attached ? 'Attached' : 'Not attached'}</Lozenge>
-              <Text>{p.key}: {p.name}</Text>
+            <Box key={p.key} xcss={row}>
+            <Inline space="space.100" alignBlock="center" spread="space-between">
+              <Inline space="space.100" alignBlock="center">
+                <Lozenge appearance={p.attached ? 'success' : 'default'}>{p.attached ? 'Attached' : 'Not attached'}</Lozenge>
+                <Text>{p.key}: {p.name}</Text>
+              </Inline>
               <Button appearance={p.attached ? 'default' : 'primary'} isDisabled={Boolean(gateBusy)} onClick={() => changeGate(p.attached ? 'remove' : 'attach', p.key)}>
                 {gateBusy === p.key ? 'Working...' : p.attached ? 'Remove gate' : 'Attach gate'}
               </Button>
             </Inline>
+            </Box>
           ))}
           {(() => {
             const u = gate.unavailable || {};

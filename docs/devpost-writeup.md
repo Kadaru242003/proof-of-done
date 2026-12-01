@@ -3,8 +3,11 @@
 Category: Apps for Software Teams. Bonus: Best Agents (Rovo/Assignable agents).
 Rule check before submitting: every number and claim here must match the video, the testing instructions and the app.
 
+## Elevator pitch (Devpost field, 200 characters max)
+Coding agents now say "done" in Jira. Proof of Done checks the evidence first: a Done gate, rules-based verdicts and an audit trail, with an action any Rovo agent can call. Runs on Atlassian.
+
 ## Inspiration
-"Done" is the most trusted word in Jira and the least checked. More and more work is moved to Done by coding agents and busy people alike, often with nothing behind it but a comment like "implemented and tested, ready to close". We wanted Jira to ask one question before work closes: where is the evidence?
+"Done" is the most trusted word in Jira and the least checked. More and more work is moved to Done by coding agents and busy people alike, often with nothing behind it but a comment like "implemented and tested, ready to close". Picture a sprint review: a ticket says "Done", the agent's comment says "implemented and tested", and nobody can find the test run or the runbook. We wanted Jira to ask one question before work closes: where is the evidence? Our goal was to replace trust in the word "done" with a check anyone can repeat.
 
 ## What it does
 Proof of Done checks that work moved to Done in Jira is backed by real evidence, whether a coding agent or a person did the work.
@@ -13,6 +16,7 @@ Proof of Done checks that work moved to Done in Jira is backed by real evidence,
 - Decides the verdict with fixed rules, never AI: Verified, Unverified or Contradicted (a newer FAIL than the latest PASS, or an open blocker). The same evidence always gives the same verdict and the same words, and each verdict is tied to a fingerprint of the evidence it was based on.
 - Adds a Done gate to the workflow of any project an admin chooses (the demo project, or a team's own project whose workflow is not shared). Moving an item to Done is blocked unless it is Verified or a person overrides with a written reason; items without acceptance criteria move as before. The block message says exactly what is missing.
 - Keeps an audit trail without storing personal data: recording a check or an override posts a Jira comment that names the person, and the app stores only the comment's ID. If the comment is deleted, that record no longer counts. An override only applies to the evidence it was given for; if the evidence changes, the gate blocks again.
+- Shows the answer at a glance: the panel on each work item has a summary card with the verdict, how many criteria are met, and whether the Done gate would allow or block the move right now.
 - Puts agent claims next to the evidence. When an app account such as a coding agent comments that work is done, the panel, the gate and the Verifier show the claim beside what the evidence actually says. Comments are never evidence.
 - Gives agents a way to check before they claim: the Verify completion action rebuilds the evidence and answers whether the item's criteria are backed and whether the Done gate would allow the move. Our Verifier agent in Rovo uses it, and customers can add it to their own agents in Rovo Studio, so a coding agent can check its own work before saying it is done, with no person clicking.
 
@@ -30,9 +34,13 @@ Proof of Done checks that work moved to Done in Jira is backed by real evidence,
 - A clean install on a second account found real bugs that our own site hid, including a same-site check that compared against Atlassian's API gateway address instead of the site's.
 
 ## Accomplishments we're proud of
+- 204 automated tests on the core logic, and a clean install tested end to end on a second Atlassian site with a second account.
 - The gate decides in under a second and never lets an item through silently: if it cannot check, it blocks with a clear message.
 - The app stores no account IDs, names or email addresses.
 - Reset demo puts every demo item back to its exact starting state, and says what it could not reset instead of claiming success.
+
+## Try it in 3 minutes
+Install, open the Proof of Done setup page, click Create demo data, then attach the gate to the demo project. Seven demo work items cover every outcome: Verified, Unverified, Contradicted, an agent claim with nothing behind it, and an override. The testing instructions walk through each one.
 
 ## What we learned
 Agents make "done" cheap to say. The useful thing an app can do is make it cheap to check, and to be honest about what it checked: a linked doc check proves a document with the right title is linked, not what it says.
