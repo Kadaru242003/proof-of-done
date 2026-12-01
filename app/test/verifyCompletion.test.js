@@ -49,6 +49,12 @@ async function accepted(w) {
 }
 
 describe('verify-completion', () => {
+  it('tells people to accept the suggested evidence when nothing is accepted yet', async () => {
+    const w = world();
+    const r = await verifyCompletion('POD-1', 'acc-1', w.d);
+    expect(r.text).toContain('Accept the suggested evidence in the Proof of Done panel first.');
+  });
+
   it('refuses people who cannot browse the item, and never trusts the input for that', async () => {
     const w = world({ browsers: ['acc-1'] });
     expect((await verifyCompletion('POD-1', 'acc-2', w.d)).status).toBe('no-access');

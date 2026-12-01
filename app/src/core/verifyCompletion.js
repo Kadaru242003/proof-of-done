@@ -48,6 +48,7 @@ export async function verifyCompletion(rawKey, accountId, d) {
     lines.push('Backed by evidence:');
     for (const r of met) lines.push(`- ${r.criterion}: ${r.reason}`);
   }
+  if (missing.some((r) => r.status === 'needs-requirement')) lines.push('Accept the suggested evidence in the Proof of Done panel first.');
   if (!gate.allow && gate.reason !== 'error') lines.push(`To move it to Done, add the missing evidence. ${OVERRIDE_HINT}`);
 
   return {

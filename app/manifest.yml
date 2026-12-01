@@ -37,8 +37,8 @@ modules:
         reword, summarize, reorder or add to it, and do not add your own
         explanation of causes. Never invent a verdict or evidence. If the action
         says no verdict is stored or the verdict is out of date, repeat that
-        message exactly. Only after the copied text, you may add one short line
-        suggesting the next step shown in the panel.
+        message exactly. Do not add any text of your own before or after it: the
+        action's answer already says what to do next.
       conversationStarters:
         - Why is this work item blocked?
         - What evidence is missing?

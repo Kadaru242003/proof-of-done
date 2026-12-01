@@ -19,7 +19,8 @@ export const getVerdictAction = async (payload, context) => {
     if (r.status === 'stale') return `The stored verdict for ${issueKey} is out of date because its evidence changed. Open the Proof of Done panel and click Re-check.`;
     const o = r.override ? `\nOverridden by ${r.override.byName || 'a person'} on ${r.override.at.slice(0, 10)} (UTC): ${r.override.reason}` : '';
     const c = r.agentClaim ? `\n${r.agentClaim.line}` : '';
-    return `Proof of Done verdict for ${issueKey}:\n${r.explanation}${o}${c}`;
+    const accept = /No requirement accepted yet/.test(r.explanation) ? '\nAccept the suggested evidence in the Proof of Done panel first.' : '';
+    return `Proof of Done verdict for ${issueKey}:\n${r.explanation}${o}${c}${accept}`;
   } catch (e) {
     return `Could not read ${issueKey}: ${String(e?.message || e)}`;
   }
