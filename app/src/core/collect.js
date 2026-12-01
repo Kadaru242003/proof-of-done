@@ -104,7 +104,13 @@ export async function collect(issueKey, { requester, store } = {}) {
   const linkedKeys = [...new Set((issue.fields?.issuelinks || []).map((l) => (l.outwardIssue || l.inwardIssue)?.key).filter(Boolean))].sort();
   const linkedResolutions = await resolutionsOf(requester, linkedKeys);
   const criteria = parseCriteria(issue.fields?.description);
-  const evidence = extractEvidence({ issue, remotelinks, changelog, statusCategories, linkedResolutions, checkRecords, requirements });
+  // Only links that point at a /wiki/ address need the site's own host, so the extra call is rare.
+  let siteHost = null;
+  if ((remotelinks || []).some((r) => /\/wiki\//.test(String(r.object?.url || '')))) {
+    // If server info cannot be read, nothing is labelled as this site's Confluence: links stay plain web links.
+    try { siteHost = new URL((await getJson(requester, '/rest/api/3/serverInfo')).baseUrl).hostname; } catch { siteHost = null; }
+  }
+  const evidence = extractEvidence({ issue, remotelinks, changelog, statusCategories, linkedResolutions, checkRecords, requirements, siteHost });
   const { snapshot, hash } = buildSnapshot({ issueKey: issue.key, criteria, requirements, evidence });
   return { issueKey: issue.key, summary: issue.fields?.summary, status: issue.fields?.status?.name, criteria, requirements, evidence, snapshot, hash, override, rawChecks, uncountedChecks, checkAuthors };
 }

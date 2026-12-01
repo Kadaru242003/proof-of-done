@@ -21,11 +21,13 @@ const pathOf = (url) => { try { return new URL(url).pathname; } catch { return '
 
 // source: 'confluence' (Jira's Confluence link), 'confluence-web' (a web link to this site's Confluence,
 // title as entered by the person who added it), or 'web'. titleSource: 'link' or 'hidden' (placeholder).
-export function remoteLinksOf(remotelinks) {
+// siteHost: this site's own host from Jira's server info. Link 'self' addresses can point at Atlassian's API
+// gateway when the app reads Jira, so they cannot tell which site a link belongs to.
+export function remoteLinksOf(remotelinks, siteHost = null) {
   return sortBy((remotelinks || []).map((r) => {
     const url = r.object?.url || null;
     const appLink = r.application?.type === CONFLUENCE_APP;
-    const sameSiteWiki = !appLink && url && hostOf(url) && hostOf(url) === hostOf(r.self) && pathOf(url).startsWith('/wiki/');
+    const sameSiteWiki = !appLink && Boolean(url) && Boolean(siteHost) && hostOf(url) === siteHost && pathOf(url).startsWith('/wiki/');
     const source = appLink ? 'confluence' : sameSiteWiki ? 'confluence-web' : 'web';
     const hidden = appLink && isPlaceholderTitle(r);
     return { id: String(r.id), title: hidden ? '' : (r.object?.title || ''), titleSource: hidden ? 'hidden' : 'link', url, source, domain: domainOf(url) };
@@ -84,10 +86,10 @@ export function requiredFieldIds(requirements = {}) {
   return Object.values(requirements).filter((r) => r?.type === 'fieldSet').map((r) => r.fieldId);
 }
 
-export function extractEvidence({ issue, remotelinks, changelog, statusCategories, linkedResolutions, checkRecords, requirements }) {
+export function extractEvidence({ issue, remotelinks, changelog, statusCategories, linkedResolutions, checkRecords, requirements, siteHost }) {
   const f = issue?.fields || {};
   return {
-    remoteLinks: remoteLinksOf(remotelinks),
+    remoteLinks: remoteLinksOf(remotelinks, siteHost),
     issueLinks: issueLinksOf(f.issuelinks, linkedResolutions),
     attachments: attachmentsOf(f.attachment),
     fields: fieldsOf(f, requiredFieldIds(requirements)),

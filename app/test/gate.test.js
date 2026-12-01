@@ -29,6 +29,7 @@ function world() {
     if (p.startsWith('/rest/api/3/issue/POD-1/changelog')) return ok({ ...fx.changelog, isLast: true });
     if (p === '/rest/api/3/status') return ok(Object.entries(fx.statusCategories).map(([id, key]) => ({ id, statusCategory: { key } })));
     if (p === '/rest/api/3/search/jql') return ok({ issues: [] });
+    if (p === '/rest/api/3/serverInfo') return ok({ baseUrl: 'https://site.atlassian.net' });
     return { ok: false, status: 404, json: async () => ({}), text: async () => '' };
   };
   const d = {
@@ -215,7 +216,8 @@ describe('override audit comment', () => {
   });
 });
 
-const SELF = (id) => `https://site.atlassian.net/rest/api/3/issue/POD-1/remotelink/${id}`;
+// As the app sees it: link 'self' addresses point at Atlassian's API gateway, not the site.
+const SELF = (id) => `https://api.atlassian.com/ex/jira/cloud-1/rest/api/3/issue/POD-1/remotelink/${id}`;
 const confluenceLink = (id, title = 'Wiki Page') => ({
   id, self: SELF(id), globalId: `appId=x&pageId=${id}`, relationship: 'Wiki Page',
   application: { type: 'com.atlassian.confluence', name: 'System Confluence' },
@@ -229,9 +231,11 @@ describe('Confluence links', () => {
       webLink(1, 'https://site.atlassian.net/wiki/spaces/ENG/pages/123/Export+runbook', 'Export playbook'),
       webLink(2, 'https://other.atlassian.net/wiki/spaces/ENG/pages/9/x', 'Other site page'),
       webLink(3, 'https://site.atlassian.net/browse/POD-2', 'Not a wiki page'),
-    ]);
+    ], 'site.atlassian.net');
     expect(links.map((l) => l.source)).toEqual(['confluence-web', 'web', 'web']);
     expect(links[0].title).toBe('Export playbook');
+    // Without the site host nothing is claimed as this site's Confluence.
+    expect(remoteLinksOf([webLink(1, 'https://site.atlassian.net/wiki/x/E4A7', 'Export playbook')])[0].source).toBe('web');
   });
 
   it('a Jira Confluence link with a placeholder title matches nothing, and the reason says what to do', async () => {
