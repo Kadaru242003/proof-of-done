@@ -73,7 +73,6 @@ const App = () => {
     && r?.version === status?.currentVersion && !r?.nameNote;
   return (
     <Stack space="space.200">
-      <Heading as="h2">Proof of Done setup</Heading>
       <Text>Creates a demo project with 7 work items, one for each verdict outcome. Safe to click more than once.</Text>
       <Button appearance="primary" isDisabled={busy || working || done} onClick={start}>
         {working ? 'Working...' : done ? 'Demo data ready' : r?.version ? 'Update demo data' : 'Create demo data'}
@@ -123,7 +122,7 @@ const App = () => {
             <Inline key={p.key} space="space.100" alignBlock="center">
               <Lozenge appearance={p.attached ? 'success' : 'default'}>{p.attached ? 'Attached' : 'Not attached'}</Lozenge>
               <Text>{p.key}: {p.name}</Text>
-              <Button appearance={p.attached ? 'subtle' : 'primary'} isDisabled={Boolean(gateBusy)} onClick={() => changeGate(p.attached ? 'remove' : 'attach', p.key)}>
+              <Button appearance={p.attached ? 'default' : 'primary'} isDisabled={Boolean(gateBusy)} onClick={() => changeGate(p.attached ? 'remove' : 'attach', p.key)}>
                 {gateBusy === p.key ? 'Working...' : p.attached ? 'Remove gate' : 'Attach gate'}
               </Button>
             </Inline>
