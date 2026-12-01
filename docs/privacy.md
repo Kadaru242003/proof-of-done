@@ -19,6 +19,9 @@ The app does not store account IDs, names or email addresses.
 ## Audit comments
 When someone records a check or makes an override, the app posts a Jira comment on the work item that mentions that person. The comment is ordinary Jira data, visible to anyone who can see the work item, and stays until someone deletes it. The app stores only the comment's ID and reads the person's name from the comment when the panel opens. If the comment is deleted, that check record or override no longer counts.
 
+## Comments the app reads
+The app reads a work item's comments to find its own audit comments and comments from app accounts (such as coding agents) that say the work is done, so it can show that claim next to the evidence. It stores nothing from these comments, and comments never count as evidence.
+
 ## AI suggestions
 When AI suggestions are on, the app uses Forge LLMs (Atlassian-hosted) to suggest evidence for new acceptance criteria. Only the work item summary, the acceptance criteria text and the names of this site's link types are sent. AI suggestions never decide a verdict. A Jira admin can turn them off on the app's setup page.
 

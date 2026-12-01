@@ -49,10 +49,10 @@ const App = () => {
   // When a seed finishes, check the gate again: the project it needs now exists.
   useEffect(() => { if (status && !status.running) refreshGate(); }, [status?.running, status?.result?.status]);
   useEffect(() => {
-    if (!status?.running) return undefined;
+    if (!status?.running && status?.result?.status !== 'running') return undefined;
     const t = setInterval(refresh, 3000);
     return () => clearInterval(t);
-  }, [status?.running]);
+  }, [status?.running, status?.result?.status]);
 
   const start = async () => {
     setBusy(true);
@@ -65,14 +65,18 @@ const App = () => {
   };
 
   const r = status?.result;
+  // Between the click and the worker starting, the stored result says "running" before the lock shows it.
+  // A stale "running" (worker crashed, lock expired after 15 minutes) does not lock the button forever.
+  const recentRun = r?.status === 'running' && Date.now() - Date.parse(r?.at || 0) < 16 * 60 * 1000;
+  const working = Boolean(busy || status?.running || recentRun);
   const done = ['seeded', 'resumed', 'upgraded', 'already-seeded'].includes(r?.status)
     && r?.version === status?.currentVersion && !r?.nameNote;
   return (
     <Stack space="space.200">
       <Heading as="h2">Proof of Done setup</Heading>
       <Text>Creates a demo project with 7 work items, one for each verdict outcome. Safe to click more than once.</Text>
-      <Button appearance="primary" isDisabled={busy || status?.running || done} onClick={start}>
-        {status?.running ? 'Working...' : done ? 'Demo data ready' : r?.version ? 'Update demo data' : 'Create demo data'}
+      <Button appearance="primary" isDisabled={busy || working || done} onClick={start}>
+        {working ? 'Working...' : done ? 'Demo data ready' : r?.version ? 'Update demo data' : 'Create demo data'}
       </Button>
       {status?.running && <SectionMessage appearance="information">Seeding in the background. This page updates every few seconds.</SectionMessage>}
       {r?.status === 'failed' && <SectionMessage appearance="error">Seed failed: {r.error} Click again to resume where it stopped.</SectionMessage>}

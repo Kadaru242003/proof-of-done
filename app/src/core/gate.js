@@ -1,5 +1,5 @@
 // The Done gate's decision. Deterministic: rules only, no AI. Same verdict the panel shows.
-import { freshVerdict, overrideStatus } from './state';
+import { freshVerdict, overrideStatus, claimSummary } from './state';
 
 export const OVERRIDE_HINT = 'A person can override with a written reason in the Proof of Done panel.';
 export const CRITERIA_REMOVED = 'Acceptance criteria were removed after evidence was set up. Restore them, or override with a reason.';
@@ -11,11 +11,11 @@ const summaryOf = (text) => {
   return lines.length ? lines.slice(0, 2).join(' ') : 'Not verified.';
 };
 
-/** d: { requester, verdicts: { get, set } } */
-export async function gateDecision(issueKey, d) {
+/** d: { requester, verdicts: { get, set } }. pre: an already computed { collected, record }, to avoid a second read. */
+export async function gateDecision(issueKey, d, pre = null) {
   const started = Date.now();
   try {
-    const { collected, record } = await freshVerdict(issueKey, d);
+    const { collected, record } = pre || await freshVerdict(issueKey, d);
     const o = overrideStatus(collected);
     const base = { issueKey, verdict: record.verdict, ms: Date.now() - started };
     if (record.verdict === 'verified') return { ...base, allow: true, reason: 'verified' };
@@ -27,11 +27,12 @@ export async function gateDecision(issueKey, d) {
       if (!Object.keys(collected.requirements || {}).length) return { ...base, allow: true, reason: 'no-criteria' };
       return { ...base, allow: false, reason: 'criteria-removed', message: `Proof of Done: ${CRITERIA_REMOVED}` };
     }
-    const lead = summaryOf(record.explanation);
+    const claim = claimSummary(collected, record);
+    const lead = `${claim ? 'An agent said this is done, but the evidence does not back it. ' : ''}${summaryOf(record.explanation)}`;
     const stale = !o || o.valid ? ''
       : o.whyInvalid === 'audit-comment-missing' ? " The earlier override no longer applies because its audit comment was deleted."
         : ' The earlier override no longer applies because the evidence changed.';
-    return { ...base, allow: false, reason: o ? 'override-stale' : record.verdict, message: `Proof of Done: ${lead}${stale} ${OVERRIDE_HINT}` };
+    return { ...base, allow: false, agentClaim: Boolean(claim), reason: o ? 'override-stale' : record.verdict, message: `Proof of Done: ${lead}${stale} ${OVERRIDE_HINT}` };
   } catch (e) {
     return { issueKey, allow: false, reason: 'error', error: String(e?.message || e), message: ERROR_MESSAGE, ms: Date.now() - started };
   }

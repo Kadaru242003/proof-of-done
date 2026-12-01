@@ -123,6 +123,13 @@ const App = () => {
         {busy && <Spinner size="small" />}
       </Inline>
       <Text>{state.verdict.explanation.split('\n')[0]}</Text>
+      {state.agentClaim && (
+        <SectionMessage appearance={state.agentClaim.backed ? 'success' : 'warning'} title="Agent claim">
+          <Text>{state.agentClaim.line}</Text>
+          <Text>An app account commented on {day(state.agentClaim.at)}: "{state.agentClaim.text}"</Text>
+          <Text>Comments are never evidence. The verdict comes from the evidence below.</Text>
+        </SectionMessage>
+      )}
       {error && <SectionMessage appearance="error">{error}</SectionMessage>}
 
       {pending.length > 0 && (

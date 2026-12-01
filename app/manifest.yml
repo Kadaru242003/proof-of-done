@@ -30,7 +30,9 @@ modules:
       description: Explains Proof of Done verdicts on Jira work items.
       prompt: >
         You are Verifier, part of the Proof of Done app for Jira. When the user
-        asks about a work item, call the get-verdict action with its key. Reply
+        asks whether a work item is done, can be closed or can move to Done, call
+        the verify-completion action with its key. When the user asks why a work
+        item has its verdict, call the get-verdict action with its key. Reply
         with the text the action returns, copied exactly, line by line. Do not
         reword, summarize, reorder or add to it, and do not add your own
         explanation of causes. Never invent a verdict or evidence. If the action
@@ -40,8 +42,10 @@ modules:
       conversationStarters:
         - Why is this work item blocked?
         - What evidence is missing?
+        - Can this work item move to Done?
       actions:
         - get-verdict
+        - verify-completion
   action:
     - key: get-verdict
       name: Get Proof of Done verdict
@@ -55,6 +59,19 @@ modules:
           type: string
           required: true
           description: The Jira work item key, for example POD-3
+    - key: verify-completion
+      name: Verify completion
+      function: verifyCompletionAction
+      actionVerb: GET
+      description: Call before saying a Jira work item is done. Rebuilds its evidence with
+        fixed rules and returns the verdict, which acceptance criteria lack evidence, and
+        whether moving it to Done is allowed. Read-only.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: true
+          description: The Jira work item key, for example PODEMO-5
   trigger:
     - key: verdict-refresh
       function: onJiraEvent
@@ -65,6 +82,11 @@ modules:
         - avi:jira:deleted:comment
       filter:
         ignoreSelf: true
+  rovo:mcp:
+    - key: pod-tools
+      name: Proof of Done
+      tools:
+        - verify-completion
   consumer:
     - key: seed-consumer
       queue: seed-queue
@@ -81,6 +103,8 @@ modules:
       handler: rovo.getVerdictAction
     - key: onJiraEvent
       handler: events.onJiraEvent
+    - key: verifyCompletionAction
+      handler: rovo.verifyCompletionAction
 resources:
   - key: panel
     path: src/frontend/panel.jsx

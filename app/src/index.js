@@ -13,17 +13,20 @@ const resolver = new Resolver();
 const seedQueue = new Queue({ key: 'seed-queue' });
 const SETUP_MODULE = 'pod-setup';
 const isSetupPage = (context) => String(context?.moduleKey || '').endsWith(SETUP_MODULE);
-const issueKeyOf = (payload) => {
-  const k = String(payload?.issueKey || '');
-  if (!/^[A-Z][A-Z0-9_]+-\d+$/.test(k)) throw new Error('Invalid work item key.');
+// The panel works only on the work item it is shown on. The key comes from Jira's context for the panel,
+// never from the browser, so nobody can ask the panel about a work item they are not looking at.
+const panelIssueKey = (payload, context) => {
+  const k = String(context?.extension?.issue?.key || '');
+  if (!/^[A-Z][A-Z0-9_]+-\d+$/.test(k)) throw new Error('This only works from the Proof of Done panel on a work item.');
+  if (payload?.issueKey && String(payload.issueKey) !== k) throw new Error('This panel can only change the work item it is shown on.');
   return k;
 };
 
 // Panel
-resolver.define('getState', async ({ payload, context }) => getPanelState(issueKeyOf(payload), forgeDeps(context)));
-resolver.define('acceptAll', async ({ payload, context }) => acceptRequirements(issueKeyOf(payload), payload.requirements, forgeDeps(context)));
-resolver.define('recordOverride', async ({ payload, context }) => recordOverride(issueKeyOf(payload), { reason: payload?.reason }, context.accountId, forgeDeps(context)));
-resolver.define('recordCheck', async ({ payload, context }) => recordCheck(issueKeyOf(payload), payload, context.accountId, forgeDeps(context)));
+resolver.define('getState', async ({ payload, context }) => getPanelState(panelIssueKey(payload, context), forgeDeps(context)));
+resolver.define('acceptAll', async ({ payload, context }) => acceptRequirements(panelIssueKey(payload, context), payload.requirements, forgeDeps(context)));
+resolver.define('recordOverride', async ({ payload, context }) => recordOverride(panelIssueKey(payload, context), { reason: payload?.reason }, context.accountId, forgeDeps(context)));
+resolver.define('recordCheck', async ({ payload, context }) => recordCheck(panelIssueKey(payload, context), payload, context.accountId, forgeDeps(context)));
 
 // Setup page: start the seed in the background. Safe to click twice.
 resolver.define('startSeed', async ({ context }) => {

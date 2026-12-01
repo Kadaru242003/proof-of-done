@@ -56,19 +56,31 @@ function mentionOf(node) {
   return null;
 }
 const textOf = (node) => (node?.type === 'text' ? node.text || '' : (node?.content || []).map(textOf).join(''));
-async function auditComments(requester, key) {
-  const out = {};
+// Words an agent uses when it says work is finished. Used only to show the claim next to the evidence;
+// comments never count as evidence and never change a verdict.
+export const CLAIM_WORDS = /\b(done|complete|completed|ready to close|ready for review|implemented|fixed|merged|resolved|shipped)\b/i;
+
+// One pass over the comments: the app's audit comments (by id, with the person they mention) and the latest
+// comment from an app account that claims the work is done. Read live, never stored.
+async function readComments(requester, key) {
+  const audit = {};
+  let agentClaim = null;
   let startAt = 0;
   for (let page = 0; page < 10; page++) { // hard stop: 1,000 comments
     const r = await getJson(requester, `/rest/api/3/issue/${key}/comment?startAt=${startAt}&maxResults=100`);
     for (const c of r.comments || []) {
-      if (textOf(c.body).startsWith(AUDIT_PREFIX)) out[String(c.id)] = { accountId: mentionOf(c.body) };
+      const text = textOf(c.body).trim();
+      if (text.startsWith(AUDIT_PREFIX)) { audit[String(c.id)] = { accountId: mentionOf(c.body) }; continue; }
+      if (c.author?.accountType === 'app' && CLAIM_WORDS.test(text)) {
+        const at = c.created || null;
+        if (!agentClaim || String(at) > String(agentClaim.at)) agentClaim = { at, text: text.length > 200 ? `${text.slice(0, 197)}...` : text };
+      }
     }
     const n = (r.comments || []).length;
     if (!n || startAt + n >= (r.total ?? 0)) break;
     startAt += n;
   }
-  return out;
+  return { audit, agentClaim };
 }
 const isSeeded = (c) => c?.source === 'seed' || c?.by === 'seed';
 
@@ -84,8 +96,10 @@ export async function collect(issueKey, { requester, store } = {}) {
   const requirements = (store ? await store.getRequirements(issueKey) : first.properties?.[PROP_REQUIREMENTS]) || {};
   const rawOverride = store?.getOverride ? await store.getOverride(issueKey) : first.properties?.[PROP_OVERRIDE];
   const rawChecks = (store ? await store.getChecks(issueKey) : first.properties?.[PROP_CHECKS]) || [];
-  const needComments = rawChecks.some((c) => c?.commentId) || Boolean(rawOverride?.commentId);
-  const audit = needComments ? await auditComments(requester, key) : {};
+  // If comments cannot be read, audited records do not count (fail closed) and no claim is shown.
+  let audit = {};
+  let agentClaim = null;
+  try { ({ audit, agentClaim } = await readComments(requester, key)); } catch { audit = {}; agentClaim = null; }
   const checkRecords = rawChecks.filter((c) => isSeeded(c) || (c?.commentId && audit[String(c.commentId)]));
   const uncountedChecks = rawChecks.length - checkRecords.length;
   const override = rawOverride && rawOverride.hash && rawOverride.reason ? {
@@ -112,5 +126,5 @@ export async function collect(issueKey, { requester, store } = {}) {
   }
   const evidence = extractEvidence({ issue, remotelinks, changelog, statusCategories, linkedResolutions, checkRecords, requirements, siteHost });
   const { snapshot, hash } = buildSnapshot({ issueKey: issue.key, criteria, requirements, evidence });
-  return { issueKey: issue.key, summary: issue.fields?.summary, status: issue.fields?.status?.name, criteria, requirements, evidence, snapshot, hash, override, rawChecks, uncountedChecks, checkAuthors };
+  return { issueKey: issue.key, summary: issue.fields?.summary, status: issue.fields?.status?.name, criteria, requirements, evidence, snapshot, hash, override, rawChecks, uncountedChecks, checkAuthors, agentClaim };
 }

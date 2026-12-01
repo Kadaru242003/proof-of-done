@@ -27,6 +27,21 @@ export function overrideStatus(collected) {
   };
 }
 
+// An agent's claim next to what the evidence shows. Display only: it never changes a verdict.
+export function claimSummary(collected, record) {
+  const c = collected.agentClaim;
+  if (!c) return null;
+  const total = (record.results || []).length;
+  const met = (record.results || []).filter((r) => r.status === 'met').length;
+  const backed = record.verdict === 'verified';
+  return {
+    at: c.at, text: c.text, met, total, backed,
+    line: backed
+      ? `An agent said this is done, and the evidence backs it: ${met} of ${total} criteria.`
+      : `An agent said this is done, but the evidence does not back it: ${met} of ${total} criteria.`,
+  };
+}
+
 // Display names are looked up live and never stored.
 async function namesFor(accountIds, d) {
   const out = {};
@@ -77,6 +92,7 @@ export async function getPanelState(issueKey, d) {
       return Object.fromEntries(Object.entries(collected.checkAuthors || {}).map(([cid, acc]) => [cid, names[acc] || null]));
     })(),
     uncountedChecks: collected.uncountedChecks || 0,
+    agentClaim: claimSummary(collected, record),
     // No criteria section but accepted requirements: the section was removed after evidence was set up.
     criteriaRemoved: !collected.criteria.length && Object.keys(collected.requirements || {}).length > 0,
   };
@@ -175,5 +191,5 @@ export async function verdictForAgent(issueKey, d) {
     const names = await namesFor([o.accountId], d);
     override = { at: o.at, reason: o.reason, valid: true, byName: names[o.accountId] || null };
   }
-  return { status: 'current', issueKey: collected.issueKey, verdict: stored.verdict, explanation: stored.explanation, override };
+  return { status: 'current', issueKey: collected.issueKey, verdict: stored.verdict, explanation: stored.explanation, override, agentClaim: claimSummary(collected, stored) };
 }

@@ -22,7 +22,7 @@ function world() {
     if (p.startsWith('/rest/api/3/issue/POD-1/comment')) {
       if (init.method === 'POST') { const c = { id: String(1000 + comments.length), ...JSON.parse(init.body) }; comments.push(c); return ok({ id: c.id }); }
       if (init.method === 'DELETE') { const id = p.split('/').pop(); comments.splice(comments.findIndex((c) => c.id === id), 1); return ok({}); }
-      return ok({ startAt: 0, total: comments.length, comments: comments.map((c) => ({ id: c.id, body: c.body })) });
+      return ok({ startAt: 0, total: comments.length, comments: comments.map((c) => ({ id: c.id, body: c.body, author: c.author, created: c.created })) });
     }
     if (p.startsWith('/rest/api/3/issue/POD-1?')) return ok({ ...issue, properties: { ...props } });
     if (p === '/rest/api/3/issue/POD-1/remotelink') return ok([...fx.remotelinks, ...extraLinks]);
@@ -259,5 +259,53 @@ describe('Confluence links', () => {
     expect(after.verdict.results[0].reason).toBe('Linked doc "Export playbook" (Confluence page on this site, linked as a web link, title as entered).');
     expect(JSON.stringify(w.props)).not.toContain('link-titles');
     expect(describeLinkSource(after.evidence.remoteLinks.find((l) => l.id === '78'))).toBe('Confluence page on this site (linked as a web link, title as entered)');
+  });
+});
+
+describe('S1: agent claims are shown next to the evidence, never used as evidence', () => {
+  const body = (t) => ({ type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: t }] }] });
+  const add = (w, text, accountType, created = '2026-11-30T10:00:00.000Z') => w.comments.push({ id: String(5000 + w.comments.length), body: body(text), author: { accountType }, created });
+
+  it('an app comment claiming done is shown, and does not change the verdict or the evidence', async () => {
+    const w = world();
+    const before = await accepted(w);
+    add(w, 'Coding agent update: implemented and tested, ready to close.', 'app');
+    const s = await getPanelState('POD-1', w.d);
+    expect(s.verdict.hash).toBe(before.verdict.hash);
+    expect(s.verdict.verdict).toBe(before.verdict.verdict);
+    expect(s.agentClaim).toMatchObject({ backed: false, text: 'Coding agent update: implemented and tested, ready to close.' });
+    expect(s.agentClaim.line).toMatch(/^An agent said this is done, but the evidence does not back it: \d of \d criteria\.$/);
+  });
+
+  it('ignores people, app comments without a claim, and the app\'s own audit comments', async () => {
+    const w = world();
+    await accepted(w);
+    add(w, 'I think this is done', 'atlassian');
+    add(w, 'Build started for branch feature/x', 'app');
+    add(w, 'Proof of Done check recorded by someone: Load test PASS.', 'app');
+    expect((await getPanelState('POD-1', w.d)).agentClaim).toBeNull();
+  });
+
+  it('the gate and verify-completion say an agent claimed it', async () => {
+    const w = world();
+    await accepted(w);
+    add(w, 'Merged and deployed. Done.', 'app');
+    const g = await gateDecision('POD-1', w.d);
+    expect(g.allow).toBe(false);
+    expect(g.message).toMatch(/^Proof of Done: An agent said this is done, but the evidence does not back it\. /);
+    const { verifyCompletion } = await import('../src/core/verifyCompletion');
+    const r = await verifyCompletion('POD-1', 'acc-1', { ...w.d, canBrowse: async () => true });
+    expect(r.text).toContain('An agent said this is done, but the evidence does not back it');
+    expect(r.agentClaim).toMatchObject({ backed: false });
+  });
+
+  it('if comments cannot be read, audited records stop counting and no claim is shown', async () => {
+    const w = world();
+    await accepted(w);
+    await recordCheck('POD-1', { name: 'Smoke', result: 'PASS' }, 'acc-1', w.d);
+    const broken = { ...w.d, requester: async (p, i = {}) => (String(p).includes('/comment') ? { ok: false, status: 503, json: async () => ({}), text: async () => '' } : w.d.requester(p, i)) };
+    const s = await getPanelState('POD-1', broken);
+    expect(s.uncountedChecks).toBe(1);
+    expect(s.agentClaim).toBeNull();
   });
 });

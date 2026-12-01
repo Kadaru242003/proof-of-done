@@ -31,12 +31,17 @@ For each item: open the panel, click "Accept all", then try to move it to Done.
 | PODEMO-3 | Checkout: save cards for later | All evidence present | Verified. Moves to Done. |
 | PODEMO-4 | Export: download report as CSV | No runbook linked | Unverified. Link a runbook, click Re-check: Verified. |
 | PODEMO-5 | Search: results under 200 ms | Latest load test is FAIL | Contradicted. Blocked, with the reason. Click Record PASS on the load test: the newer PASS wins and it becomes Verified. |
-| PODEMO-6 | Notifications: weekly email digest | An agent's comment claims done | Unverified. Comments are never evidence, so the claim alone does not count. |
+| PODEMO-6 | Notifications: weekly email digest | An agent's comment claims done | Unverified. The panel shows the agent's claim next to the evidence: "An agent said this is done, but the evidence does not back it: 0 of 2 criteria." Comments are never evidence. |
 | PODEMO-7 | Billing: invoice as PDF | Open blocker bug (PODEMO-2) | Contradicted. Blocked. Move PODEMO-2 to Done or remove the link, and the verdict updates by itself. Move PODEMO-2 back to Backlog afterwards. |
 | PODEMO-8 | Login: rate limit failed attempts | No security review | Unverified. Blocked until someone overrides with a written reason. |
 | PODEMO-9 | Profile: avatar upload | Two of three criteria met | Unverified. Click Record PASS on the accessibility check: Verified. |
 
 "Ask Verifier" in the panel opens the Verifier agent in Rovo, which reports the stored verdict word for word. If Rovo asks which agent to use, choose Verifier.
+
+## Agents: check before claiming done
+- Ask the Verifier "Can PODEMO-6 move to Done?". It calls the "Verify completion" action, which rebuilds the evidence now and answers with the verdict, what is and is not backed by evidence, and whether the Done gate would allow the move. It does not change the work item.
+- Your own agents can use the same check: in Rovo Studio, create or edit an agent and add the Proof of Done tool "Verify completion". [Exact steps confirmed during the Batch 2 test.]
+- Both only answer for work items the person asking can see.
 
 ### Linking a runbook (PODEMO-4)
 If your site has Confluence:

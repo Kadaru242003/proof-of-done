@@ -8,6 +8,14 @@ export function forgeDeps(context = {}) {
     requester: asAppRequester,
     verdicts: verdictStore,
     planForIssue: (issueKey) => planForIssue(asAppRequester, issueKey),
+    // Can this person browse the work item? Asked as the app, about that person, so no per-user consent is needed.
+    canBrowse: async (accountId, issueKey) => {
+      const q = `accountId=${encodeURIComponent(accountId)}&issueKey=${encodeURIComponent(issueKey)}&permissions=BROWSE_PROJECTS`;
+      const res = await asAppRequester(`/rest/api/3/user/permission/search?${q}`, { headers: { Accept: 'application/json' } });
+      if (!res.ok) return false;
+      const users = await res.json();
+      return Array.isArray(users) && users.some((u) => u?.accountId === accountId);
+    },
     displayName: async (accountId) => {
       const res = await asAppRequester(`/rest/api/3/user?accountId=${encodeURIComponent(accountId)}`, { headers: { Accept: 'application/json' } });
       return res.ok ? (await res.json()).displayName || null : null;
