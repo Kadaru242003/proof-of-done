@@ -22,3 +22,7 @@ Status: built Dec 1 (Batch 2). Pre-approved scope: no new permissions or scopes,
 ## Tests
 - verify-completion: refuses people who cannot browse the item, missing user, unknown item and bad keys; reports blocked with what is missing; matches the gate for overrides; makes no writes to the work item; same words for the same evidence.
 - S1: an app comment claiming done is shown and leaves the hash and verdict unchanged; people's comments, app comments without a claim and audit comments are ignored; the gate and verify-completion mention the claim; unreadable comments fail closed.
+
+## Dec 1 checks
+- Rovo Studio (dev site): Tools, category "proof-of-done", shows "Verify completion (development)". The rovo:mcp module is kept because the Studio case works. Third-party MCP clients are not tested and are not claimed anywhere.
+- app.rovo added to the manifest (tag pod, description and keywords within limits), as required for apps with rovo:mcp.

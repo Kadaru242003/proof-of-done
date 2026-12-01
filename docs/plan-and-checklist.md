@@ -14,6 +14,7 @@ Source: official Codegeist 2026 rules and Atlassian answers on the developer for
 ## Pre-submission checklist (final order, Dec 14 to 19)
 Code and app
 - [ ] All tests pass; forge lint clean; forge eligibility says eligible for Runs on Atlassian.
+- [ ] manifest.yml has app.rovo (tag, description up to 100 characters, keywords up to 50 characters combined), required for rovo:mcp apps; deployments from Jan 5, 2027 are blocked without it. forge lint passes with it.
 - [ ] Production deployed from a tagged commit (git tag submission-1, pushed).
 - [ ] Production LLM kill switch ON: forge variables set --environment production LLM_ENABLED true, then forge deploy --environment production. Keep it on through Feb 15.
 - [ ] Per-site cap active in production: logs show an "evt":"llm" line with the counter after one live suggestion.

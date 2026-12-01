@@ -40,7 +40,7 @@ For each item: open the panel, click "Accept all", then try to move it to Done.
 
 ## Agents: check before claiming done
 - Ask the Verifier "Can PODEMO-6 move to Done?". It calls the "Verify completion" action, which rebuilds the evidence now and answers with the verdict, what is and is not backed by evidence, and whether the Done gate would allow the move. It does not change the work item.
-- Your own agents can use the same check: in Rovo Studio, create or edit an agent and add the Proof of Done tool "Verify completion". [Exact steps confirmed during the Batch 2 test.]
+- Your own agents can use the same check: open Rovo Studio from the app switcher (the grid icon at the top left), click Tools, choose "proof-of-done" in the category list, select "Verify completion" and click Add to put it on a new agent. [Remaining steps after Add confirmed on Dec 1.]
 - Both only answer for work items the person asking can see.
 
 ### Linking a runbook (PODEMO-4)

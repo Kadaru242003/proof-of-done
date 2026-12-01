@@ -121,6 +121,14 @@ permissions:
 app:
   runtime:
     name: nodejs22.x
+  # Required for apps with rovo:mcp or rovo:skill modules (enforced for deployments from Jan 5, 2027).
+  rovo:
+    tag: pod
+    description: Checks a Jira work item's Done is backed by evidence, for people and agents.
+    keywords:
+      - done-check
+      - evidence
+      - verification
   compatibility:
     jira:
       required: true
