@@ -1,13 +1,22 @@
 # Devpost write-up (draft)
 
-Category: Apps for Software Teams. Bonus: Best Agents (Rovo/Assignable agents).
+Category: Apps for Software Teams. Bonus: Best Agents (Rovo/Assignable agents) only.
 Rule check before submitting: every number and claim here must match the video, the testing instructions and the app.
 
 ## Elevator pitch (Devpost field, 200 characters max)
 Coding agents now say "done" in Jira. Proof of Done checks the evidence first: a Done gate, rules-based verdicts and an audit trail, with an action any Rovo agent can call. Runs on Atlassian.
 
+## Story opening (first line of the About the project box)
+**Nothing reaches Done without evidence, and every override leaves a written trail.**
+
 ## Inspiration
 "Done" is the most trusted word in Jira and the least checked. More and more work is moved to Done by coding agents and busy people alike, often with nothing behind it but a comment. Picture a sprint review: a ticket says "Done", the coding agent's comment says "implemented and tested, ready to close", and nobody can find the test run or the runbook. We wanted Jira to ask one question before work closes: where is the evidence? Our goal was to replace trust in the word "done" with a check anyone can repeat.
+
+[CLAIMCHECK: exact numbers from the claimcheck benchmark on agents falsely claiming completion, to be added.]
+
+[QUOTES: 2 or 3 short developer quotes, to be added.]
+
+Even in mature, heavily reviewed open-source projects, finished work comes back. In Apache's public Jira during 2025, about 1 in 26 Kafka resolutions was reopened the same year (57 of 1,501 issues moved to Resolved or Closed), along with 56 of 3,645 in Spark and 8 of 1,137 in Hive. That is a lower bound: reopens only count the misses someone noticed and chose to reopen, and some reopens happen for other reasons. Anyone can check it: `project = KAFKA AND status CHANGED TO (Resolved, Closed) DURING ("2025-01-01", "2025-12-31") AND status CHANGED TO Reopened DURING ("2025-01-01", "2025-12-31")`, then the same for SPARK and HIVE; the totals come from the first half of the query alone.
 
 ## What it does
 Proof of Done checks that work moved to Done in Jira is backed by real evidence, whether a coding agent or a person did the work.
@@ -38,6 +47,13 @@ Proof of Done checks that work moved to Done in Jira is backed by real evidence,
 - The gate decides in under a second and never lets an item through silently: if it cannot check, it blocks with a clear message.
 - The app stores no account IDs, names or email addresses.
 - Reset demo puts every demo item back to its exact starting state, and says what it could not reset instead of claiming success.
+
+## How it meets each judging criterion
+- Technological implementation: a workflow validator, a Rovo agent and reusable action, an event trigger, a queue consumer, Forge LLMs and Forge storage working as one product; 204 automated tests; the judge path covers seven items with different outcomes, not one prepared demo.
+- Design: one product across every surface. The panel, the gate message and the Verifier give the same verdict in the same words, and the panel shows at a glance whether the gate would allow the move.
+- Potential impact: every team that uses Jira workflows, and more so as coding agents close tickets. The claimcheck results and Apache's public Jira data above show the problem; the Apache numbers are a lower bound.
+- Innovation: AI proposes, rules decide, a person approves. Agent claims are shown beside the evidence and never counted as evidence, and the same check is a tool other agents can call.
+- Presentation: a 3-minute video that opens on a blocked Done transition, captioned screenshots and step-by-step testing instructions.
 
 ## Try it in 3 minutes
 Install, open the Proof of Done setup page, click Create demo data, then attach the gate to the demo project. Seven demo work items cover every outcome: Verified, Unverified, Contradicted, an agent claim with nothing behind it, and an override. The testing instructions walk through each one.
