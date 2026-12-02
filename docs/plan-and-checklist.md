@@ -46,3 +46,5 @@ After submission
 - [ ] CI token revoked only after Feb 15.
 
 Note on dates: item 6 of the rules review says keep the LLM on through Feb 3 (end of judging); item 2 says everything must work through Feb 15 (winner verification). Recommendation: keep it on through Feb 15. Expected cost is a few dollars, and the per-site cap still applies.
+- [ ] claimcheck repo (github.com/Kadaru242003/claimcheck) is public and its README shows the exact numbers quoted (5/36, 8/36, 58/102, 61/101, 530 runs, the test-data exploit). Checked Dec 2: public, README matches, local main equals origin. Recheck before submitting.
+- [ ] No AI model or provider names anywhere in the write-up, video or screenshots (the claimcheck repo has them for anyone who wants specifics).

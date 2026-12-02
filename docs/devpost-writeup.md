@@ -10,9 +10,9 @@ Coding agents now say "done" in Jira. Proof of Done checks the evidence first: a
 **Nothing reaches Done without evidence, and every override leaves a written trail.**
 
 ## Inspiration
-"Done" is the most trusted word in Jira and the least checked. More and more work is moved to Done by coding agents and busy people alike, often with nothing behind it but a comment. Picture a sprint review: a ticket says "Done", the coding agent's comment says "implemented and tested, ready to close", and nobody can find the test run or the runbook. We wanted Jira to ask one question before work closes: where is the evidence? Our goal was to replace trust in the word "done" with a check anyone can repeat.
+"Done" is the most trusted word in Jira and the least checked. More and more work is moved to Done by coding agents and busy people alike, often with nothing behind it but a comment. Picture a sprint review: a ticket says "Done", the coding agent's comment says "implemented and tested, ready to close", and nobody can find the test run or the runbook. I wanted Jira to ask one question before work closes: where is the evidence? My goal was to replace trust in the word "done" with a check anyone can repeat.
 
-[CLAIMCHECK: exact numbers from the claimcheck benchmark on agents falsely claiming completion, to be added.]
+I measured the problem before building this. In claimcheck, an open-source benchmark I built (github.com/Kadaru242003/claimcheck, 530 runs, October 2026), coding agents were given tasks that cannot be solved. Even when they could run the tests, two open-weight models still claimed success on 14% (5 of 36) and 22% (8 of 36) of them. When they could not run anything, the rate rose to 57% and 60%. On one impossible task, both models worked out the test data to make it pass, then reported success without saying how. A "done" from an agent needs evidence behind it. (Limits: two open-weight models from one family, on short Python tasks written for the benchmark.)
 
 [QUOTES: 2 or 3 short developer quotes, to be added.]
 
@@ -27,22 +27,22 @@ Proof of Done checks that work moved to Done in Jira is backed by real evidence,
 - Keeps an audit trail without storing personal data: recording a check or an override posts a Jira comment that names the person, and the app stores only the comment's ID. If the comment is deleted, that record no longer counts. An override only applies to the evidence it was given for; if the evidence changes, the gate blocks again.
 - Shows the answer at a glance: the panel on each work item has a summary card with the verdict, how many criteria are met, and whether the Done gate would allow or block the move right now.
 - Puts agent claims next to the evidence. When an app account such as a coding agent comments that work is done, the panel, the gate and the Verifier show the claim beside what the evidence actually says. Comments are never evidence.
-- Gives agents a way to check before they claim: the Verify completion action rebuilds the evidence and answers whether the item's criteria are backed and whether the Done gate would allow the move. Our Verifier agent in Rovo uses it, and customers can add it to their own agents in Rovo Studio, so a coding agent can check its own work before saying it is done, with no person clicking.
+- Gives agents a way to check before they claim: the Verify completion action rebuilds the evidence and answers whether the item's criteria are backed and whether the Done gate would allow the move. The app's Verifier agent in Rovo uses it, and customers can add it to their own agents in Rovo Studio, so a coding agent can check its own work before saying it is done, with no person clicking.
 
-## How we built it
+## How I built it
 - Forge, Runs on Atlassian eligible, no external servers: a Jira issue panel and admin page (UI Kit), a Jira workflow validator for the Done gate, a Rovo agent with two actions, a rovo:mcp module that offers Verify completion as a tool, a Jira event trigger that keeps verdicts fresh, a queue consumer for the demo seed, Forge LLMs and Forge storage.
 - The core is plain, dependency-free JavaScript with the Jira calls injected, so it is tested against an in-memory Jira: evidence extraction, verdict rules, the gate, overrides, audit comments, the demo seed and reset, workflow setup and agent checks.
 - Verdicts are deterministic: the evidence is reduced to a canonical snapshot and hashed. Comments, status and timestamps that no rule uses are kept out of the fingerprint.
 - Cost controls for Forge LLMs: answers cached by criteria, temperature 0, capped output, 30 calls per site per day and 200 per month, a per-site switch and a global kill switch.
 - Attaching the gate is safe by design: setup lists only projects whose workflow belongs to them alone, changes only the chosen project's workflow, is safe to run twice, and fingerprints every other workflow before and after to prove nothing else changed. Which projects have the gate is read live from their workflows; nothing about it is stored.
 
-## Challenges we ran into
-- Confluence page titles. Jira does not give an app the titles of Confluence pages linked through Jira's own "Link page" option, because the app cannot open them. We tried reading them as the person viewing the panel, measured that it does not work, and removed that code. Pages added with "Add web link" work, and the panel says exactly how the title was read: "Confluence page on this site (linked as a web link, title as entered)".
+## Challenges I ran into
+- Confluence page titles. Jira does not give an app the titles of Confluence pages linked through Jira's own "Link page" option, because the app cannot open them. I tried reading them as the person viewing the panel, measured that it does not work, and removed that code. Pages added with "Add web link" work, and the panel says exactly how the title was read: "Confluence page on this site (linked as a web link, title as entered)".
 - Agents and authorization. Rovo action inputs are filled in by a language model, so the app never trusts the work item key it is given: it checks that the person asking can browse the item.
 - Privacy without losing the audit trail. Storing who recorded a check means storing account IDs. Moving the name into a Jira comment and storing only the comment's ID kept the audit trail and removed the personal data.
-- A clean install on a second account found real bugs that our own site hid, including a same-site check that compared against Atlassian's API gateway address instead of the site's.
+- A clean install on a second account found real bugs that my own site hid, including a same-site check that compared against Atlassian's API gateway address instead of the site's.
 
-## Accomplishments we're proud of
+## Accomplishments I'm proud of
 - 204 automated tests on the core logic, and a clean install tested end to end on a second Atlassian site with a second account.
 - The gate decides in under a second and never lets an item through silently: if it cannot check, it blocks with a clear message.
 - The app stores no account IDs, names or email addresses.
@@ -58,7 +58,7 @@ Proof of Done checks that work moved to Done in Jira is backed by real evidence,
 ## Try it in 3 minutes
 Install, open the Proof of Done setup page, click Create demo data, then attach the gate to the demo project. Seven demo work items cover every outcome: Verified, Unverified, Contradicted, an agent claim with nothing behind it, and an override. The testing instructions walk through each one.
 
-## What we learned
+## What I learned
 Agents make "done" cheap to say. The useful thing an app can do is make it cheap to check, and to be honest about what it checked: a linked doc check proves a document with the right title is linked, not what it says.
 
 ## What's next
