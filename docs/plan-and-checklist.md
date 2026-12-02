@@ -36,8 +36,8 @@ Rule: after the video is recorded, only fixes that change nothing visible on scr
 - [ ] Tag submission-1 (git tag submission-1, pushed) and deploy production from it.
 
 ### 2. Independent audit (around Dec 5)
-- [ ] One read-only Kiro review pass on a separate branch: security, edge cases on a fresh site, testing instructions followed literally.
-- [ ] Findings triaged with Claude. If any fix ships: tests and lint again, re-run the affected clean-install checks, tag submission-2 and deploy production from it. The video is recorded from the last tag.
+- [ ] One read-only independent review pass on a separate branch: security, edge cases on a fresh site, testing instructions followed literally.
+- [ ] Findings triaged. If any fix ships: tests and lint again, re-run the affected clean-install checks, tag submission-2 and deploy production from it. The video is recorded from the last tag.
 
 ### 3. Video day
 - [ ] Production AI confirmed on (from step 1); production is running the last submission tag.
