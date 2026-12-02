@@ -16,7 +16,7 @@ Thumbnail: the blocked Done transition on PODEMO-6 (the gate message on screen),
 | 1:20 | PODEMO-8: blocked, override with a reason, moves to Done. Then record FAIL: blocked again, "override no longer applies". | "People can override with a written reason, but only for the evidence they saw." |
 | 1:45 | PODEMO-4: Add web link to the Export runbook page, Re-check, Verified, label "Confluence page on this site (linked as a web link, title as entered)". | "Docs count when they are linked, and the panel says exactly how it read the title." |
 | 2:05 | Ask Verifier: "Can PODEMO-6 move to Done?" Answer quoted word for word. | "Agents can ask before they claim. Verify completion gives the same answer as the gate." |
-| 2:20 | [ONLY IF rovo:mcp IS KEPT] Rovo Studio: the Verify completion tool on a custom agent. | "Any team can add the same check to their own agents." |
+| 2:20 | Rovo Studio: the Verify completion tool on a custom agent. | "Any team can add the same check to their own agents." |
 | 2:30 | A work item in another project with an Acceptance criteria list: panel works there too. | "It works on any work item, not just the demo." |
 | 2:40 | Setup page: the Done gate list, Attach gate on a real project, "Other projects unchanged", Reset demo. | "Teams can put the gate on their own projects. Setup changes only the project you choose and proves nothing else changed." |
 | 2:55 | Panel, Verified. Guarantee line on screen. | "Proof of Done. Nothing reaches Done without evidence." |
@@ -29,4 +29,4 @@ Thumbnail: the blocked Done transition on PODEMO-6 (the gate message on screen),
 5. Override form and the audit comment on PODEMO-8. "Overrides need a written reason and leave a comment that names the person."
 6. Verifier in Rovo Chat answering "Can PODEMO-6 move to Done?". "Agents can check before they claim."
 7. Setup page, Done gate list. "Attach the gate to any eligible project; setup proves no other workflow changed."
-8. [ONLY IF rovo:mcp IS KEPT] Custom Rovo Studio agent using Verify completion. "Any team's own agent can call the same check."
+8. Custom Rovo Studio agent using Verify completion. "Any team's own agent can call the same check."

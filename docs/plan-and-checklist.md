@@ -31,7 +31,7 @@ Final clean install (one combined test, second account, fresh state)
 - [ ] AI suggested on every seeded line (100% agreement) with production LLM on.
 - [ ] Gate attach, block, override, Reset, Remove and re-attach all pass.
 - [ ] Verifier: "Can PODEMO-6 move to Done?" answered word for word; an unknown key answers "no access".
-- [ ] Verify completion added to a custom agent in Rovo Studio and answers.
+- [x] Verify completion added to a custom agent in Rovo Studio and answers (dev Dec 1, production jsgh Dec 2).
 - [ ] Panel checked on at least 3 work items outside PODEMO.
 
 Submission
