@@ -2,7 +2,7 @@
 // Comments are deliberately NOT evidence: verdicts never come from matching words in free text.
 import { hashOf, sortBy } from './canonical';
 
-export const RULES_VERSION = 'r3'; // r3: Confluence link sources and hidden titles
+export const RULES_VERSION = 'r4'; // r4: blockers by link direction, wildcard attachment names; r3: Confluence link sources
 const CONFLUENCE_APP = 'com.atlassian.confluence';
 
 function domainOf(url) {
@@ -42,6 +42,8 @@ export function issueLinksOf(issuelinks, linkedResolutions = {}) {
       id: String(l.id),
       type: l.type?.name || null,
       relation: outward ? l.type?.outward : l.type?.inward,
+      // inward: the other item is on the inward side, e.g. it blocks this one.
+      direction: outward ? 'outward' : 'inward',
       otherKey: other.key || null,
       otherType: other.fields?.issuetype?.name || null,
       otherStatusCategory: other.fields?.status?.statusCategory?.key || null,

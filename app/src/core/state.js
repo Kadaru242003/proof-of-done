@@ -95,6 +95,7 @@ export async function getPanelState(issueKey, d) {
     agentClaim: claimSummary(collected, record),
     // No criteria section but accepted requirements: the section was removed after evidence was set up.
     criteriaRemoved: !collected.criteria.length && Object.keys(collected.requirements || {}).length > 0,
+    criteriaHint: Boolean(collected.criteriaHint),
   };
 }
 
@@ -104,6 +105,18 @@ function putProperty(d, issueKey, prop, value) {
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify(value),
   }).then((res) => { if (!res.ok) throw new Error(`Jira ${res.status} saving ${prop}`); });
+}
+
+// Who may change what: accepting evidence and recording checks need edit rights on the work item; an override
+// releases the Done gate, so it needs the right to move the work item. Asked as the app, about this person.
+export const PERMISSIONS = { acceptAll: 'EDIT_ISSUES', recordCheck: 'EDIT_ISSUES', recordOverride: 'TRANSITION_ISSUES' };
+const PERMISSION_WORDS = { EDIT_ISSUES: 'edit this work item', TRANSITION_ISSUES: 'move this work item' };
+export async function requirePermission(hasPermission, accountId, issueKey, action) {
+  const permission = PERMISSIONS[action];
+  if (!permission) throw new Error('Unknown action.');
+  let ok = false;
+  try { ok = Boolean(accountId) && Boolean(await hasPermission(accountId, issueKey, permission)); } catch { ok = false; }
+  if (!ok) throw new Error(`You need permission to ${PERMISSION_WORDS[permission]} to do this.`);
 }
 
 // Accepts requirements for the given criteria. Only IDs present in the current description, only valid shapes.
@@ -173,7 +186,7 @@ export async function recordOverride(issueKey, { reason }, accountId, d) {
   if (!accountId) throw new Error('An override needs a signed-in person.');
   const { collected, record } = await freshVerdict(issueKey, d);
   if (record.verdict === 'verified') throw new Error('This work item is already verified. Nothing to override.');
-  const commentId = await postAudit(d, issueKey, accountId, 'Proof of Done override by ', ` (verdict was ${record.verdict}). Reason: ${text}`);
+  const commentId = await postAudit(d, issueKey, accountId, 'Proof of Done override by ', ` (verdict was ${record.verdict}, evidence ${collected.hash.slice(0, 8)}). Reason: ${text}`);
   // No account ID is stored: the name comes from the audit comment, read live.
   await putProperty(d, issueKey, PROP_OVERRIDE, { at: new Date().toISOString(), reason: text, hash: collected.hash, verdictAtTime: record.verdict, commentId });
   return getPanelState(issueKey, d);

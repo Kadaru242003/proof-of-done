@@ -165,13 +165,23 @@ async function inBatches(items, size, fn) {
 export async function listGateProjects(requester, gateKey) {
   const projects = [];
   let startAt = 0;
-  for (let page = 0; page < 10 && projects.length < MAX_PROJECTS; page++) {
+  let more = false;
+  for (let page = 0; page < 10; page++) {
     const r = await must(requester, `/rest/api/3/project/search?startAt=${startAt}&maxResults=50&orderBy=key`);
     projects.push(...(r.values || []));
-    if (r.isLast !== false || !(r.values || []).length) break;
+    more = r.isLast === false && (r.values || []).length > 0;
+    if (!more || projects.length >= MAX_PROJECTS) break;
     startAt += r.values.length;
   }
+  const truncated = projects.length > MAX_PROJECTS || more;
   const checked = projects.slice(0, MAX_PROJECTS);
+  // The demo project is always checked, even on a site with more projects than the list shows.
+  if (!checked.some((p) => p.key === DEMO_KEY)) {
+    try {
+      const p = await must(requester, `/rest/api/3/project/${DEMO_KEY}`);
+      if (p?.key === DEMO_KEY) checked.unshift({ key: p.key, name: p.name || p.key, style: p.style || 'classic' });
+    } catch { /* not created yet */ }
+  }
   const unavailable = { teamManaged: 0, shared: 0, perType: 0, other: 0 };
   const available = [];
   const results = await inBatches(checked.filter((p) => p.style !== 'next-gen'), 6, async (p) => {
@@ -187,5 +197,5 @@ export async function listGateProjects(requester, gateKey) {
   }
   // The demo project first, then by key.
   available.sort((a, b) => (a.key === DEMO_KEY ? -1 : b.key === DEMO_KEY ? 1 : a.key.localeCompare(b.key)));
-  return { available, unavailable, demoExists: checked.some((p) => p.key === DEMO_KEY), truncated: projects.length > MAX_PROJECTS };
+  return { available, unavailable, demoExists: checked.some((p) => p.key === DEMO_KEY), truncated };
 }

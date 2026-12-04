@@ -80,9 +80,16 @@ async function findOrCreateProject(jira, leadAccountId) {
   if (!(await nameIsFree(jira))) {
     throw new SeedBlockedError(`The name "${PROJECT_NAME}" is used by another project (possibly one in the trash). Restore it and rename it, or delete it from the trash.`);
   }
-  await jira.must('/rest/api/3/project', 'POST', {
+  const made = await jira.call('/rest/api/3/project', 'POST', {
     key: PROJECT_KEY, name: PROJECT_NAME, projectTypeKey: 'software', projectTemplateKey: TEMPLATE, leadAccountId,
   });
+  if (made.status === 401 || made.status === 403) {
+    throw new SeedBlockedError(`Jira did not let the app create the ${PROJECT_KEY} project (Jira ${made.status}). Install the app as a Jira administrator on a site with Jira Software, then try again.`);
+  }
+  if (!made.ok) {
+    const why = [...(made.json?.errorMessages || []), ...Object.values(made.json?.errors || {})].join(' ');
+    throw new Error(`Jira ${made.status} on POST /rest/api/3/project${why ? `: ${why}` : ''}`);
+  }
   const state = { version: SEED_VERSION, complete: false, helpers: {}, items: {}, plan: {} };
   await jira.must(`/rest/api/3/project/${PROJECT_KEY}/properties/${PROJECT_PROP}`, 'PUT', state);
   return { state, created: true, renamed: false, nameNote: null };
@@ -269,7 +276,8 @@ async function resetItem(jira, item, key, helpers) {
   await step(`move it back to ${BACKLOG}`, async () => {
     if (issue.fields?.status?.name === BACKLOG) return;
     const t = await jira.must(`/rest/api/3/issue/${key}/transitions`);
-    const back = (t.transitions || []).find((x) => x.to?.name === BACKLOG);
+    // By name first; on sites where the status has another name, the first "to do" status.
+    const back = (t.transitions || []).find((x) => x.to?.name === BACKLOG) || (t.transitions || []).find((x) => x.to?.statusCategory?.key === 'new');
     if (!back) throw new Error(`no transition to ${BACKLOG} from ${issue.fields?.status?.name}`);
     await jira.must(`/rest/api/3/issue/${key}/transitions`, 'POST', { transition: { id: back.id } });
     changed.push(`${key}: moved from ${issue.fields?.status?.name} to ${BACKLOG}`);

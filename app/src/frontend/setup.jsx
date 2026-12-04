@@ -12,10 +12,16 @@ const App = () => {
   const [status, setStatus] = useState(null);
   const [busy, setBusy] = useState(false);
 
+  const [loadError, setLoadError] = useState(null);
   const refresh = async () => {
-    const s = await invoke('seedStatus');
-    setStatus(s);
-    return s;
+    try {
+      const s = await invoke('seedStatus');
+      setStatus(s);
+      return s;
+    } catch (e) {
+      setLoadError(`Could not read the demo data status: ${String(e?.message || e)} Reload the page to try again.`);
+      return null;
+    }
   };
 
   const [settings, setSettings] = useState(null);
@@ -23,8 +29,10 @@ const App = () => {
   const [gate, setGate] = useState(null);
   const [gateBusy, setGateBusy] = useState(false);
   const [gateMsg, setGateMsg] = useState(null);
-  const refreshGate = async () => setGate(await invoke('gateStatus'));
-  useEffect(() => { refresh(); invoke('getSettings').then(setSettings); refreshGate(); }, []);
+  const refreshGate = async () => {
+    try { setGate(await invoke('gateStatus')); } catch (e) { setGate({ error: String(e?.message || e) }); }
+  };
+  useEffect(() => { refresh(); invoke('getSettings').then(setSettings).catch(() => setSettings(null)); refreshGate(); }, []);
   const changeGate = async (action, projectKey) => {
     setGateBusy(projectKey);
     setGateMsg(null);
@@ -84,6 +92,7 @@ const App = () => {
     && r?.version === status?.currentVersion && !r?.nameNote;
   return (
     <Stack space="space.200">
+      {loadError && <SectionMessage appearance="error">{loadError}</SectionMessage>}
       <Heading as="h3">Demo data</Heading>
       <Text>Creates a demo project with 7 work items, one for each verdict outcome. Safe to click more than once.</Text>
       <Inline><Button appearance="primary" isDisabled={busy || working || done} onClick={start}>

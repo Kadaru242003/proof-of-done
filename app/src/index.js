@@ -4,7 +4,7 @@ import { Queue } from '@forge/events';
 import { seedLock, seedResults, settingsStore } from './forge/adapters';
 import { forgeDeps } from './forge/deps';
 import { SEED_VERSION } from './core/seedPlan';
-import { getPanelState, acceptRequirements, recordCheck, recordOverride } from './core/state';
+import { getPanelState, acceptRequirements, recordCheck, recordOverride, requirePermission } from './core/state';
 import { resetDemo } from './core/seed';
 import { asAppRequester, asAdminRequester, appIds, gateLock, gateResults } from './forge/adapters';
 import { gateKeyFor, gateKeyFrom, listGateProjects, withSafetyCheck, PROJECT_KEY_RE } from './core/gateSetup';
@@ -24,9 +24,16 @@ const panelIssueKey = (payload, context) => {
 
 // Panel
 resolver.define('getState', async ({ payload, context }) => getPanelState(panelIssueKey(payload, context), forgeDeps(context)));
-resolver.define('acceptAll', async ({ payload, context }) => acceptRequirements(panelIssueKey(payload, context), payload.requirements, forgeDeps(context)));
-resolver.define('recordOverride', async ({ payload, context }) => recordOverride(panelIssueKey(payload, context), { reason: payload?.reason }, context.accountId, forgeDeps(context)));
-resolver.define('recordCheck', async ({ payload, context }) => recordCheck(panelIssueKey(payload, context), payload, context.accountId, forgeDeps(context)));
+// Changes are made as the app, so each one first checks that the person may make it.
+const panelChange = (action, run) => async ({ payload, context }) => {
+  const issueKey = panelIssueKey(payload, context);
+  const d = forgeDeps(context);
+  await requirePermission(d.hasPermission, context.accountId, issueKey, action);
+  return run(issueKey, payload || {}, context, d);
+};
+resolver.define('acceptAll', panelChange('acceptAll', (k, p, c, d) => acceptRequirements(k, p.requirements, d)));
+resolver.define('recordOverride', panelChange('recordOverride', (k, p, c, d) => recordOverride(k, { reason: p.reason }, c.accountId, d)));
+resolver.define('recordCheck', panelChange('recordCheck', (k, p, c, d) => recordCheck(k, p, c.accountId, d)));
 
 // Setup page: start the seed in the background. Safe to click twice.
 resolver.define('startSeed', async ({ context }) => {
@@ -46,7 +53,8 @@ resolver.define('startSeed', async ({ context }) => {
   }
 });
 
-resolver.define('seedStatus', async () => {
+resolver.define('seedStatus', async ({ context }) => {
+  if (!isSetupPage(context)) throw new Error('Only the setup page can read the seed status.');
   const [result, running] = await Promise.all([seedResults.get(), seedLock.isHeld()]);
   return { running, result: result || null, currentVersion: SEED_VERSION };
 });
@@ -54,11 +62,14 @@ resolver.define('seedStatus', async () => {
 // Setup page: put the seeded items back to their seeded state (for verification runs and video takes).
 resolver.define('resetDemo', async ({ context }) => {
   if (!isSetupPage(context)) throw new Error('Only the setup page can reset the demo.');
-  return resetDemo({ requester: asAppRequester });
+  // One change at a time: a reset never runs while a seed or another reset is running.
+  if (!(await seedLock.acquire())) return { status: 'running', problems: ['The demo data is being created or reset right now. Try again in a minute.'] };
+  try { return await resetDemo({ requester: asAppRequester }); } finally { await seedLock.release(); }
 });
 
 // Setup page: per-site AI toggle. The global kill switch still has the final say.
-resolver.define('getSettings', async () => {
+resolver.define('getSettings', async ({ context }) => {
+  if (!isSetupPage(context)) throw new Error('Only the setup page can read settings.');
   const s = await settingsStore.get();
   return { llmEnabled: s.llmEnabled !== false, killSwitchOn: String(process.env.LLM_ENABLED || '').toLowerCase() === 'true' };
 });

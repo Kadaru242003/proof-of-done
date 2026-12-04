@@ -20,7 +20,7 @@ function world() {
     const p = String(path);
     if (init.method === 'PUT' && p.startsWith('/rest/api/3/issue/POD-1/properties/')) { props[p.split('/').pop()] = JSON.parse(init.body); return ok({}); }
     if (p.startsWith('/rest/api/3/issue/POD-1/comment')) {
-      if (init.method === 'POST') { const c = { id: String(1000 + comments.length), ...JSON.parse(init.body) }; comments.push(c); return ok({ id: c.id }); }
+      if (init.method === 'POST') { const c = { id: String(1000 + comments.length), author: { accountType: 'app' }, ...JSON.parse(init.body) }; comments.push(c); return ok({ id: c.id }); }
       if (init.method === 'DELETE') { const id = p.split('/').pop(); comments.splice(comments.findIndex((c) => c.id === id), 1); return ok({}); }
       return ok({ startAt: 0, total: comments.length, comments: comments.map((c) => ({ id: c.id, body: c.body, author: c.author, created: c.created })) });
     }
@@ -117,6 +117,19 @@ describe('override', () => {
     expect(JSON.stringify(w.comments[0])).toContain('"mention"');
     const g = await gateDecision('POD-1', w.d);
     expect(g).toMatchObject({ allow: true, reason: 'override' });
+  });
+
+  it('an override cannot be moved to new evidence by editing its stored hash', async () => {
+    const w = world();
+    await accepted(w);
+    await recordOverride('POD-1', { reason: 'Shipped behind a flag, QA tomorrow' }, 'acc-1', w.d);
+    expect(JSON.stringify(w.comments[0])).toContain(`evidence ${w.props['proof-of-done-override'].hash.slice(0, 8)}`);
+    // The evidence changes; someone rewrites the stored override to the new hash, keeping the old comment.
+    await recordCheck('POD-1', { name: 'Smoke', result: 'FAIL' }, 'acc-1', w.d);
+    const now = await getPanelState('POD-1', w.d);
+    w.props['proof-of-done-override'] = { ...w.props['proof-of-done-override'], hash: now.verdict.hash };
+    const g = await gateDecision('POD-1', w.d);
+    expect(g.allow).toBe(false);
   });
 
   it('does not change the evidence hash or the verdict', async () => {

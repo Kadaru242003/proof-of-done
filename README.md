@@ -34,7 +34,7 @@ Global kill switch (run in the app folder; a variable change takes effect after 
     Turn LLM off:  forge variables set --environment production LLM_ENABLED false && forge deploy --environment production
     Turn LLM on:   forge variables set --environment production LLM_ENABLED true && forge deploy --environment production
 
-Default during development: LLM_ENABLED is true only in the development environment, which is installed only on the developer's own site. Production stays false until the app is ready for judging, then gets switched on.
+Production has LLM_ENABLED set to true (since Dec 2, 2026) and keeps it on through judging. The per-site and monthly caps apply either way.
 
 There is no hard spending cap in the Developer Console. Atlassian emails usage alerts at 50, 75, 90 and 100 percent of chargeable thresholds, but you cannot set your own budget or stop billing there. The limits above (30 calls per site per day, 200 per site per month, the per-site toggle, the global kill switch) are the real cap. Worst case: about $0.40 per site per month at current Forge LLMs prices.
 

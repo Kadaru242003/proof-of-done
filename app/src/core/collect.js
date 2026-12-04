@@ -2,6 +2,7 @@
 // In Forge the requester wraps api.asApp().requestJira; in tests it serves fixtures.
 import { parseCriteria } from './criteria';
 import { extractEvidence, buildSnapshot, requiredFieldIds } from './evidence';
+import { PROJECT_KEY } from './seedPlan';
 
 const BASE_FIELDS = ['summary', 'description', 'issuelinks', 'attachment', 'issuetype', 'status', 'resolution'];
 
@@ -70,7 +71,12 @@ async function readComments(requester, key) {
     const r = await getJson(requester, `/rest/api/3/issue/${key}/comment?startAt=${startAt}&maxResults=100`);
     for (const c of r.comments || []) {
       const text = textOf(c.body).trim();
-      if (text.startsWith(AUDIT_PREFIX)) { audit[String(c.id)] = { accountId: mentionOf(c.body) }; continue; }
+      if (text.startsWith(AUDIT_PREFIX)) {
+        // Only comments the app itself posted count as audit comments. A person can type the same words,
+        // but their comment is not an app account's, so it never counts.
+        if (c.author?.accountType === 'app') audit[String(c.id)] = { accountId: mentionOf(c.body), text };
+        continue;
+      }
       if (c.author?.accountType === 'app' && CLAIM_WORDS.test(text)) {
         const at = c.created || null;
         if (!agentClaim || String(at) > String(agentClaim.at)) agentClaim = { at, text: text.length > 200 ? `${text.slice(0, 197)}...` : text };
@@ -83,6 +89,20 @@ async function readComments(requester, key) {
   return { audit, agentClaim };
 }
 const isSeeded = (c) => c?.source === 'seed' || c?.by === 'seed';
+// Seeded check records count without a comment only on the demo project, where the seed wrote them.
+const seededCounts = (issueKey, c) => isSeeded(c) && String(issueKey).startsWith(`${PROJECT_KEY}-`);
+// A record counts only if its audit comment says the same thing: same check and result, or for an override,
+// the same evidence. Reusing another record's comment id does not work.
+const checkAudited = (c, audit) => {
+  const a = c?.commentId ? audit[String(c.commentId)] : null;
+  return Boolean(a && a.text.startsWith(`${AUDIT_PREFIX}check recorded by`) && a.text.includes(`: ${c.name} ${c.result}`));
+};
+const overrideAudited = (o, audit) => {
+  const a = o?.commentId ? audit[String(o.commentId)] : null;
+  return Boolean(a && a.text.startsWith(`${AUDIT_PREFIX}override by`) && a.text.includes(`evidence ${String(o.hash).slice(0, 8)}`));
+};
+// The description mentions acceptance criteria, but no list was found under an exact "Acceptance criteria" heading.
+const MENTIONS_CRITERIA = /acceptance\s+criteria|definition\s+of\s+done/i;
 
 // store (optional, tests): { getRequirements(key), getChecks(key) } overrides the issue properties.
 export async function collect(issueKey, { requester, store } = {}) {
@@ -100,12 +120,12 @@ export async function collect(issueKey, { requester, store } = {}) {
   let audit = {};
   let agentClaim = null;
   try { ({ audit, agentClaim } = await readComments(requester, key)); } catch { audit = {}; agentClaim = null; }
-  const checkRecords = rawChecks.filter((c) => isSeeded(c) || (c?.commentId && audit[String(c.commentId)]));
+  const checkRecords = rawChecks.filter((c) => seededCounts(issueKey, c) || checkAudited(c, audit));
   const uncountedChecks = rawChecks.length - checkRecords.length;
   const override = rawOverride && rawOverride.hash && rawOverride.reason ? {
     at: rawOverride.at, reason: rawOverride.reason, hash: rawOverride.hash, verdictAtTime: rawOverride.verdictAtTime || null,
     commentId: rawOverride.commentId || null,
-    auditOk: Boolean(rawOverride.commentId && audit[String(rawOverride.commentId)]),
+    auditOk: overrideAudited(rawOverride, audit),
     accountId: audit[String(rawOverride.commentId)]?.accountId || null, // read live from the comment, never stored
   } : null;
   const checkAuthors = Object.fromEntries(checkRecords.filter((c) => c.commentId).map((c) => [String(c.commentId), audit[String(c.commentId)]?.accountId || null]));
@@ -126,5 +146,6 @@ export async function collect(issueKey, { requester, store } = {}) {
   }
   const evidence = extractEvidence({ issue, remotelinks, changelog, statusCategories, linkedResolutions, checkRecords, requirements, siteHost });
   const { snapshot, hash } = buildSnapshot({ issueKey: issue.key, criteria, requirements, evidence });
-  return { issueKey: issue.key, summary: issue.fields?.summary, status: issue.fields?.status?.name, criteria, requirements, evidence, snapshot, hash, override, rawChecks, uncountedChecks, checkAuthors, agentClaim };
+  const criteriaHint = !criteria.length && MENTIONS_CRITERIA.test(textOf(issue.fields?.description || {}));
+  return { issueKey: issue.key, summary: issue.fields?.summary, status: issue.fields?.status?.name, criteria, requirements, evidence, snapshot, hash, override, rawChecks, uncountedChecks, checkAuthors, agentClaim, criteriaHint };
 }

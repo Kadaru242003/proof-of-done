@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { evaluate, evaluateCriterion, when } from '../src/core/verdict';
+import { evaluate, evaluateCriterion, when, nameMatches } from '../src/core/verdict';
 import { ITEMS, HELPERS } from '../src/core/seedPlan';
 import { suggestAll } from '../src/core/suggest';
 import { checksOf } from '../src/core/evidence';
@@ -32,10 +32,12 @@ describe('evaluateCriterion', () => {
 
   it('no open blocker: only "is blocked by" links that are not done', () => {
     const req = { type: 'noOpenBlocker' };
-    const blocking = { type: 'Blocks', relation: 'is blocked by', otherKey: 'X-2', otherStatusCategory: 'indeterminate' };
+    const blocking = { type: 'Blocks', relation: 'is blocked by', direction: 'inward', otherKey: 'X-2', otherStatusCategory: 'indeterminate' };
     expect(evaluateCriterion(req, ev({ issueLinks: [blocking] })).status).toBe('contradicted');
     expect(evaluateCriterion(req, ev({ issueLinks: [{ ...blocking, otherStatusCategory: 'done' }] })).status).toBe('met');
-    expect(evaluateCriterion(req, ev({ issueLinks: [{ ...blocking, relation: 'blocks' }] })).status).toBe('met');
+    expect(evaluateCriterion(req, ev({ issueLinks: [{ ...blocking, relation: 'blocks', direction: 'outward' }] })).status).toBe('met');
+    // A renamed relation still counts: the direction decides, not the text.
+    expect(evaluateCriterion(req, ev({ issueLinks: [{ ...blocking, relation: 'waits on' }] })).status).toBe('contradicted');
   });
 
   it('linked item resolved: Done status counts, excluded resolutions do not', () => {
@@ -49,7 +51,9 @@ describe('evaluateCriterion', () => {
 
   it('field and attachment types, and no requirement yet', () => {
     expect(evaluateCriterion({ type: 'fieldSet', fieldId: 'f1' }, ev({ fields: { f1: true } })).status).toBe('met');
-    expect(evaluateCriterion({ type: 'attachment', namePattern: '\\.pdf$' }, ev({ attachments: [{ filename: 'r.PDF' }] })).status).toBe('met');
+    expect(evaluateCriterion({ type: 'attachment', namePattern: '*.pdf' }, ev({ attachments: [{ filename: 'r.PDF' }] })).status).toBe('met');
+    expect(evaluateCriterion({ type: 'attachment', namePattern: 'report' }, ev({ attachments: [{ filename: 'Q3-Report.xlsx' }] })).status).toBe('met');
+    expect(evaluateCriterion({ type: 'attachment', namePattern: '*.pdf' }, ev({ attachments: [{ filename: 'r.pdf.txt' }] })).status).toBe('unverified');
     expect(evaluateCriterion(null, ev()).status).toBe('needs-requirement');
   });
 });
@@ -88,7 +92,7 @@ function seededEvidence(item) {
     checks: checksOf(item.checks.map((c) => ({ ...c, by: 'seed' }))),
     issueLinks: [
       ...(item.relates || []).map((h) => ({ type: 'Relates', relation: 'relates to', otherKey: h, otherStatusCategory: HELPERS[h].resolve ? 'done' : 'new', otherResolution: HELPERS[h].resolve ? 'Done' : null })),
-      ...(item.blockedBy || []).map((h) => ({ type: 'Blocks', relation: 'is blocked by', otherKey: h, otherStatusCategory: HELPERS[h].resolve ? 'done' : 'new' })),
+      ...(item.blockedBy || []).map((h) => ({ type: 'Blocks', relation: 'is blocked by', direction: 'inward', otherKey: h, otherStatusCategory: HELPERS[h].resolve ? 'done' : 'new' })),
     ],
   });
 }
@@ -106,5 +110,15 @@ describe('seed plan, end to end', () => {
     const evidence = seededEvidence(item);
     evidence.remoteLinks = [{ id: '9', title: 'Export runbook', source: 'confluence', domain: 'demo.atlassian.net' }];
     expect(evaluate({ criteria, requirements: suggestAll(criteria), evidence }).verdict).toBe('verified');
+  });
+});
+
+describe('attachment names', () => {
+  it('matches wildcards in linear time, so no pattern can hang the gate', () => {
+    expect(nameMatches('*.pdf', 'Report.PDF')).toBe(true);
+    expect(nameMatches('test-?.log', 'test-1.log')).toBe(true);
+    const started = Date.now();
+    expect(nameMatches('*a*a*a*a*a*a*a*a*a*a*b', 'a'.repeat(5000))).toBe(false);
+    expect(Date.now() - started).toBeLessThan(500);
   });
 });

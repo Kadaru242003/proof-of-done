@@ -47,7 +47,8 @@ function checkRecorded(req, ev) {
 }
 
 function noOpenBlocker(_req, ev) {
-  const open = ev.issueLinks.filter((l) => l.type === 'Blocks' && l.relation === 'is blocked by' && l.otherStatusCategory !== 'done');
+  // By link direction, not by its display text, so a renamed relation still counts.
+  const open = ev.issueLinks.filter((l) => l.type === 'Blocks' && l.direction === 'inward' && l.otherStatusCategory !== 'done');
   return open.length
     ? { status: 'contradicted', reason: `Blocked by ${open.map((l) => l.otherKey).join(', ')}, still open.` }
     : { status: 'met', reason: 'Nothing open is blocking this item.' };
@@ -66,10 +67,25 @@ function fieldSet(req, ev) {
     : { status: 'unverified', reason: `Field ${req.fieldId} is empty.` };
 }
 
+// Simple wildcards, case-insensitive: * is any text, ? is one character. Without wildcards, the name must contain
+// the pattern. No backtracking blowup: the time is at most pattern length times name length, so no pattern can hang the gate.
+export function nameMatches(pattern, name) {
+  const p = String(pattern || '').toLowerCase();
+  const s = String(name || '').toLowerCase();
+  if (!/[*?]/.test(p)) return p.length > 0 && s.includes(p);
+  let i = 0; let j = 0; let star = -1; let mark = 0;
+  while (i < s.length) {
+    if (j < p.length && (p[j] === '?' || p[j] === s[i])) { i += 1; j += 1; }
+    else if (j < p.length && p[j] === '*') { star = j; mark = i; j += 1; }
+    else if (star !== -1) { j = star + 1; mark += 1; i = mark; }
+    else return false;
+  }
+  while (j < p.length && p[j] === '*') j += 1;
+  return j === p.length;
+}
+
 function attachment(req, ev) {
-  let re;
-  try { re = new RegExp(req.namePattern, 'i'); } catch { return { status: 'unverified', reason: 'Attachment pattern is invalid.' }; }
-  const hit = ev.attachments.find((a) => re.test(a.filename));
+  const hit = ev.attachments.find((a) => nameMatches(req.namePattern, a.filename));
   return hit ? { status: 'met', reason: `Attachment "${hit.filename}".` } : { status: 'unverified', reason: `No attachment matching "${req.namePattern}".` };
 }
 

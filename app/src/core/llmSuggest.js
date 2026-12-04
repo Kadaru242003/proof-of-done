@@ -5,10 +5,12 @@ import { hashOf } from './canonical';
 import { suggestAll } from './suggest';
 import { applyPin } from './pin';
 
-export const PROMPT_VERSION = 'p3';
+export const PROMPT_VERSION = 'p4'; // p4: attachment patterns are simple wildcards, not regular expressions
 export const DAILY_CAP = 30;
 export const MONTHLY_CAP = 200;
-export const MAX_OUTPUT_TOKENS = 400;
+export const MAX_OUTPUT_TOKENS = 1200;
+// Room for one short entry per criterion, so long lists are not cut off. Never above MAX_OUTPUT_TOKENS.
+export const outputTokensFor = (n) => Math.min(MAX_OUTPUT_TOKENS, 150 + 70 * Math.max(1, n));
 
 const TYPES = ['linkedDoc', 'checkRecorded', 'noOpenBlocker', 'linkedIssueResolved', 'fieldSet', 'attachment'];
 
@@ -20,7 +22,7 @@ const SYSTEM = [
   '- noOpenBlocker {}: nothing open blocks the work item.',
   '- linkedIssueResolved { linkType }: a linked work item of this link type is done. linkType must be one of the link types listed below. Use "Relates" unless the criterion names another listed type.',
   '- fieldSet { fieldId }: a Jira field has a value.',
-  '- attachment { namePattern }: an attachment name matches this regular expression.',
+  '- attachment { namePattern }: an attachment name matches this pattern, where * stands for any text, such as "*.pdf" or "screenshot*".',
   'Call the set_requirements tool once, with exactly one entry per criterion id. If no type fits, use type "none".',
   'Do not write any other text.',
 ].join('\n');
@@ -66,6 +68,7 @@ export function buildPrompt(summary, criteria, linkTypes = DEFAULT_LINK_TYPES) {
   ];
 }
 
+export const ALWAYS_SET_FIELDS = new Set(['summary', 'status', 'issuetype', 'project', 'reporter', 'creator', 'created', 'updated', 'priority', 'key', 'id', 'statuscategorychangedate', 'lastviewed', 'watches', 'votes', 'workratio', 'issuekey', 'statuscategory']);
 const short = (v, max) => typeof v === 'string' && v.trim().length > 0 && v.trim().length <= max;
 
 // Returns a clean requirement (only the allowed fields) or null.
@@ -73,7 +76,8 @@ const short = (v, max) => typeof v === 'string' && v.trim().length > 0 && v.trim
 export function validateRequirement(r, linkTypes = null) {
   if (!r || !TYPES.includes(r.type)) return null;
   switch (r.type) {
-    case 'linkedDoc': return short(r.titleContains, 60) ? { type: r.type, titleContains: r.titleContains.trim().toLowerCase() } : null;
+    // At least 3 characters: a one-letter title match would be met by almost any document.
+    case 'linkedDoc': return short(r.titleContains, 60) && r.titleContains.trim().length >= 3 ? { type: r.type, titleContains: r.titleContains.trim().toLowerCase() } : null;
     case 'checkRecorded': return short(r.name, 60) ? { type: r.type, name: r.name.trim() } : null;
     case 'noOpenBlocker': return { type: r.type };
     case 'linkedIssueResolved': {
@@ -83,11 +87,14 @@ export function validateRequirement(r, linkTypes = null) {
       const canonical = linkTypes ? linkTypes.find((t) => t.toLowerCase() === name.toLowerCase()) : name;
       return { type: r.type, linkType: canonical };
     }
-    case 'fieldSet': return typeof r.fieldId === 'string' && /^[A-Za-z0-9_]{1,60}$/.test(r.fieldId) ? { type: r.type, fieldId: r.fieldId } : null;
+    // Fields every work item always has would be met without any evidence, so they are not allowed.
+    case 'fieldSet': return typeof r.fieldId === 'string' && /^[A-Za-z0-9_]{1,60}$/.test(r.fieldId) && !ALWAYS_SET_FIELDS.has(r.fieldId.toLowerCase()) ? { type: r.type, fieldId: r.fieldId } : null;
     case 'attachment': {
       if (!short(r.namePattern, 60)) return null;
-      try { new RegExp(r.namePattern); } catch { return null; }
-      return { type: r.type, namePattern: r.namePattern };
+      const p = r.namePattern.trim();
+      // A pattern that is only wildcards matches every attachment, so it proves nothing.
+      if (!p.replace(/[*?]/g, '').length) return null;
+      return { type: r.type, namePattern: p };
     }
     default: return null;
   }
@@ -188,7 +195,7 @@ export async function suggestRequirements({ summary, criteria, plan = null }, de
     if (!model) throw Object.assign(new Error('No model available'), { name: 'NoModel' });
     try { const lt = deps.linkTypes ? await deps.linkTypes() : null; if (lt?.length) linkTypes = lt; } catch { linkTypes = DEFAULT_LINK_TYPES; }
     response = await deps.chat({
-      model, messages: buildPrompt(summary, criteria, linkTypes), temperature: 0, max_completion_tokens: MAX_OUTPUT_TOKENS,
+      model, messages: buildPrompt(summary, criteria, linkTypes), temperature: 0, max_completion_tokens: outputTokensFor(criteria.length),
       tools: [TOOL], tool_choice: { type: 'function', function: { name: 'set_requirements' } },
     });
   } catch (e) {

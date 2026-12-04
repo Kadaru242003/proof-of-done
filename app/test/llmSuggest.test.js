@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { suggestRequirements, parseReply, validateRequirement, pickModel, buildPrompt, DAILY_CAP, MONTHLY_CAP, MAX_OUTPUT_TOKENS } from '../src/core/llmSuggest';
+import { suggestRequirements, parseReply, validateRequirement, pickModel, buildPrompt, DAILY_CAP, MONTHLY_CAP, MAX_OUTPUT_TOKENS, outputTokensFor } from '../src/core/llmSuggest';
 
 const criteria = [
   { id: 'c1', text: 'Docs updated' },
@@ -113,7 +113,14 @@ describe('limits', () => {
   it('calls with temperature 0 and capped output, on the cheapest active model', async () => {
     const d = deps();
     await run(d);
-    expect(d._calls[0]).toMatchObject({ model: 'model-a', temperature: 0, max_completion_tokens: MAX_OUTPUT_TOKENS });
+    expect(d._calls[0]).toMatchObject({ model: 'model-a', temperature: 0 });
+    expect(d._calls[0].max_completion_tokens).toBeLessThanOrEqual(MAX_OUTPUT_TOKENS);
+  });
+
+  it('gives long criteria lists room for every entry, up to the cap', () => {
+    expect(outputTokensFor(2)).toBe(290);
+    expect(outputTokensFor(10)).toBe(850);
+    expect(outputTokensFor(40)).toBe(MAX_OUTPUT_TOKENS);
   });
 });
 
@@ -155,7 +162,11 @@ describe('output handling', () => {
   });
 
   it('validates every type', () => {
-    expect(validateRequirement({ type: 'attachment', namePattern: '(' })).toBeNull();
+    expect(validateRequirement({ type: 'attachment', namePattern: '**' })).toBeNull();
+    expect(validateRequirement({ type: 'attachment', namePattern: '*.pdf' })).toEqual({ type: 'attachment', namePattern: '*.pdf' });
+    expect(validateRequirement({ type: 'fieldSet', fieldId: 'summary' })).toBeNull();
+    expect(validateRequirement({ type: 'fieldSet', fieldId: 'customfield_10500' })).toEqual({ type: 'fieldSet', fieldId: 'customfield_10500' });
+    expect(validateRequirement({ type: 'linkedDoc', titleContains: 'a' })).toBeNull();
     expect(validateRequirement({ type: 'fieldSet', fieldId: 'bad id!' })).toBeNull();
     expect(validateRequirement({ type: 'linkedDoc', titleContains: '' })).toBeNull();
     expect(validateRequirement({ type: 'noOpenBlocker', extra: 1 })).toEqual({ type: 'noOpenBlocker' });

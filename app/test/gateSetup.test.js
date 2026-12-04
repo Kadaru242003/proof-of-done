@@ -173,6 +173,18 @@ describe('gate on any eligible project', () => {
     expect(j.calls.some((c) => c.path === '/rest/api/3/workflows/update')).toBe(false);
   });
 
+  it('on a site with more projects than the list shows, says so and still checks the demo project', async () => {
+    const j = makeWorkflowJira({ many: true });
+    // Every page returns one project that is not the demo, and says more pages exist.
+    const requester = (path, init) => (path.startsWith('/rest/api/3/project/search')
+      ? Promise.resolve({ ok: true, status: 200, text: async () => JSON.stringify({ values: [{ id: '10001', key: 'MOBL', name: 'Mobile', style: 'classic' }], isLast: false }) })
+      : j.requester(path, init));
+    const r = await listGateProjects(requester, KEY);
+    expect(r.truncated).toBe(true);
+    expect(r.demoExists).toBe(true);
+    expect(r.available[0].key).toBe('PODEMO');
+  });
+
   it('before the demo exists, the demo project is simply missing from the list', async () => {
     const j = makeWorkflowJira({ many: true });
     delete j.db.projects.PODEMO;

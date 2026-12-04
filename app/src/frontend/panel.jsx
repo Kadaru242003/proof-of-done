@@ -133,6 +133,11 @@ const App = () => {
             <GateLine allows />
           </Stack>
         </Box>
+        {state.criteriaHint && (
+          <SectionMessage appearance="warning" title="Criteria not found">
+            <Text>The description mentions acceptance criteria, but no list was found under a heading that reads exactly "Acceptance criteria". Put the criteria as a numbered or bulleted list under that heading, then click Re-check.</Text>
+          </SectionMessage>
+        )}
         <Text>No acceptance criteria to verify, so the Done gate lets this item through.</Text>
         <Text>To have it checked, add an "Acceptance criteria" heading with a numbered or bulleted list to the description, then click Re-check.</Text>
         <Inline><Button isDisabled={busy} onClick={load}>Re-check</Button></Inline>
@@ -141,6 +146,8 @@ const App = () => {
   }
 
   const pending = state.criteria.filter((c) => !state.accepted[c.id]);
+  const suggested = pending.filter((c) => state.suggestions[c.id]);
+  const unsuggested = pending.length - suggested.length;
   const resultOf = (id) => state.verdict.results.find((r) => r.id === id);
   const v = VERDICT_LOOK[state.verdict.verdict] || VERDICT_LOOK.unverified;
   const total = state.criteria.length;
@@ -188,12 +195,17 @@ const App = () => {
       )}
       {error && <SectionMessage appearance="error">{error}</SectionMessage>}
 
-      {pending.length > 0 && (
+      {suggested.length > 0 && (
         <SectionMessage appearance="information" title="Review suggested evidence">
           <Stack space="space.100">
-            <Text>Proof of Done suggested evidence for {pending.length} {pending.length === 1 ? 'criterion' : 'criteria'}. Check each one below, edit any that are wrong, then accept.</Text>
+            <Text>Proof of Done suggested evidence for {suggested.length} {suggested.length === 1 ? 'criterion' : 'criteria'}. Check each one below, edit any that are wrong, then accept.</Text>
             <Inline><Button appearance="primary" isDisabled={busy} onClick={acceptAll}>Accept all</Button></Inline>
           </Stack>
+        </SectionMessage>
+      )}
+      {unsuggested > 0 && (
+        <SectionMessage appearance="information">
+          <Text>No suggestion for {unsuggested} {unsuggested === 1 ? 'criterion' : 'criteria'}. Click Edit on {unsuggested === 1 ? 'it' : 'each one'} to choose the evidence.</Text>
         </SectionMessage>
       )}
 

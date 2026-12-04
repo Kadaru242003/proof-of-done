@@ -16,7 +16,7 @@ function world({ browsers = ['acc-1'] } = {}) {
     if (init.method && init.method !== 'GET' && p !== '/rest/api/3/search/jql') writes.push(p); // search is a read sent as POST
     if (init.method === 'PUT' && p.startsWith('/rest/api/3/issue/POD-1/properties/')) { props[p.split('/').pop()] = JSON.parse(init.body); return ok({}); }
     if (p.startsWith('/rest/api/3/issue/POD-1/comment')) {
-      if (init.method === 'POST') { const c = { id: String(1000 + comments.length), ...JSON.parse(init.body) }; comments.push(c); return ok({ id: c.id }); }
+      if (init.method === 'POST') { const c = { id: String(1000 + comments.length), author: { accountType: 'app' }, ...JSON.parse(init.body) }; comments.push(c); return ok({ id: c.id }); }
       return ok({ startAt: 0, total: comments.length, comments });
     }
     if (p.startsWith('/rest/api/3/issue/POD-1?')) return ok({ ...fx.issue, properties: { ...props } });

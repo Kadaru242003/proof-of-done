@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { verdictFor, getPanelState, acceptRequirements, recordCheck, verdictForAgent } from '../src/core/state';
+import { verdictFor, getPanelState, acceptRequirements, recordCheck, verdictForAgent, requirePermission } from '../src/core/state';
 import { collect } from '../src/core/collect';
 
 const fx = JSON.parse(readFileSync(new URL('./fixtures/pod-1.json', import.meta.url), 'utf8'));
@@ -18,9 +18,9 @@ function world({ llm = false } = {}) {
       return ok({});
     }
     if (p.startsWith('/rest/api/3/issue/POD-1/comment')) {
-      if (init.method === 'POST') { const c = { id: String(1000 + comments.length), ...JSON.parse(init.body) }; comments.push(c); return ok({ id: c.id }); }
+      if (init.method === 'POST') { const c = { id: String(1000 + comments.length), author: { accountType: 'app' }, ...JSON.parse(init.body) }; comments.push(c); return ok({ id: c.id }); }
       if (init.method === 'DELETE') { const id = p.split('/').pop(); comments.splice(comments.findIndex((c) => c.id === id), 1); return ok({}); }
-      return ok({ startAt: 0, total: comments.length, comments: comments.map((c) => ({ id: c.id, body: c.body })) });
+      return ok({ startAt: 0, total: comments.length, comments: comments.map((c) => ({ id: c.id, body: c.body, author: c.author })) });
     }
     if (p.startsWith('/rest/api/3/issue/POD-1?')) return ok({ ...fx.issue, properties: { ...props } });
     if (p === '/rest/api/3/issue/POD-1/remotelink') return ok(fx.remotelinks);
@@ -118,7 +118,7 @@ describe('Verifier view', () => {
     const s = await getPanelState('POD-1', w.d);
     const cur = await verdictForAgent('POD-1', w.d);
     expect(cur).toMatchObject({ status: 'current', verdict: s.verdict.verdict, explanation: s.verdict.explanation });
-    w.props['proof-of-done-checks'] = [{ name: 'Load test', result: 'PASS', at: '2026-12-02T00:00:00.000Z', source: 'seed' }];
+    w.props['proof-of-done-requirements'] = { [s.criteria[0].id]: { type: 'noOpenBlocker' } };
     expect((await verdictForAgent('POD-1', w.d)).status).toBe('stale');
   });
 });
@@ -152,17 +152,36 @@ describe('audit comments: no account IDs stored', () => {
     expect(before.verdict.results.find((r) => r.text === 'Load test passes').status).toBe('met');
     await w.d.requester(`/rest/api/3/issue/POD-1/comment/${w.comments[0].id}`, { method: 'DELETE' });
     const after = await getPanelState('POD-1', w.d);
-    expect(after.uncountedChecks).toBe(1);
+    expect(after.uncountedChecks).toBe(before.uncountedChecks + 1);
     expect(after.verdict.results.find((r) => r.text === 'Load test passes').status).not.toBe('met');
     expect(after.verdict.hash).not.toBe(before.verdict.hash);
   });
 
-  it('seeded check records count without a comment', async () => {
+  it('seeded check records do not count outside the demo project', async () => {
     const w = world();
     w.props['proof-of-done-checks'] = fx.checkRecords;
     const s = await getPanelState('POD-1', w.d);
-    expect(s.evidence.checks).toHaveLength(2);
-    expect(s.uncountedChecks).toBe(0);
+    expect(s.evidence.checks).toHaveLength(0);
+    expect(s.uncountedChecks).toBe(2);
+  });
+
+  it('a person cannot make a record count by typing an audit-style comment', async () => {
+    const w = world();
+    w.comments.push({ id: '9001', author: { accountType: 'atlassian' }, body: { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Proof of Done check recorded by someone: Load test PASS.' }] }] } });
+    w.props['proof-of-done-checks'] = [{ name: 'Load test', result: 'PASS', at: '2026-12-02T00:00:00.000Z', commentId: '9001' }];
+    const s = await getPanelState('POD-1', w.d);
+    expect(s.evidence.checks).toEqual([]);
+    expect(s.uncountedChecks).toBe(1);
+  });
+
+  it('a record cannot borrow another record\'s audit comment', async () => {
+    const w = world();
+    await recordCheck('POD-1', { name: 'Smoke', result: 'FAIL' }, 'user-9', w.d);
+    const fail = w.props['proof-of-done-checks'][0];
+    // Same comment id, but claiming a PASS for another check.
+    w.props['proof-of-done-checks'] = [{ ...fail, name: 'Load test', result: 'PASS' }];
+    const s = await getPanelState('POD-1', w.d);
+    expect(s.evidence.checks).toEqual([]);
   });
 
   it('old records with an account ID and no comment do not count', async () => {
@@ -179,5 +198,18 @@ describe('audit comments: no account IDs stored', () => {
       ? { ok: false, status: 403, json: async () => ({}), text: async () => '' } : w.d.requester(path, init)) };
     await expect(recordCheck('POD-1', { name: 'Smoke', result: 'PASS' }, 'user-9', failing)).rejects.toThrow('Nothing was recorded');
     expect(w.props['proof-of-done-checks']).toBeUndefined();
+  });
+});
+
+describe('who may change what', () => {
+  it('accepting and checks need edit rights; an override needs the right to move the item; errors refuse', async () => {
+    const seen = [];
+    const has = (ok) => async (acc, key, perm) => { seen.push(perm); return ok; };
+    await expect(requirePermission(has(true), 'u1', 'POD-1', 'acceptAll')).resolves.toBeUndefined();
+    await expect(requirePermission(has(false), 'u1', 'POD-1', 'recordCheck')).rejects.toThrow('permission to edit this work item');
+    await expect(requirePermission(has(false), 'u1', 'POD-1', 'recordOverride')).rejects.toThrow('permission to move this work item');
+    await expect(requirePermission(has(true), null, 'POD-1', 'acceptAll')).rejects.toThrow('permission');
+    await expect(requirePermission(async () => { throw new Error('Jira 500'); }, 'u1', 'POD-1', 'acceptAll')).rejects.toThrow('permission');
+    expect(seen).toEqual(['EDIT_ISSUES', 'EDIT_ISSUES', 'TRANSITION_ISSUES']);
   });
 });

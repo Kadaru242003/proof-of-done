@@ -41,15 +41,16 @@ Proof of Done checks that work moved to Done in Jira is backed by real evidence,
 - Agents and authorization. Rovo action inputs are filled in by a language model, so the app never trusts the work item key it is given: it checks that the person asking can browse the item.
 - Privacy without losing the audit trail. Storing who recorded a check means storing account IDs. Moving the name into a Jira comment and storing only the comment's ID kept the audit trail and removed the personal data.
 - A clean install on a second account found real bugs that my own site hid, including a same-site check that compared against Atlassian's API gateway address instead of the site's.
+- An independent review before recording found real gaps, and I fixed them: panel changes now check the person's Jira permissions, records count only when the app's own audit comment matches them, and attachment patterns can no longer slow the gate.
 
 ## Accomplishments I'm proud of
-- 204 automated tests on the core logic, and a clean install tested end to end on a second Atlassian site with a second account.
+- 211 automated tests on the core logic, and a clean install tested end to end on a second Atlassian site with a second account.
 - The gate decides in under a second and never lets an item through silently: if it cannot check, it blocks with a clear message.
 - The app stores no account IDs, names or email addresses.
 - Reset demo puts every demo item back to its exact starting state, and says what it could not reset instead of claiming success.
 
 ## How it meets each judging criterion
-- Technological implementation: a workflow validator, a Rovo agent and reusable action, an event trigger, a queue consumer, Forge LLMs and Forge storage working as one product; 204 automated tests; the judge path covers seven items with different outcomes, not one prepared demo.
+- Technological implementation: a workflow validator, a Rovo agent and reusable action, an event trigger, a queue consumer, Forge LLMs and Forge storage working as one product; 211 automated tests; the judge path covers seven items with different outcomes, not one prepared demo.
 - Design: one product across every surface. The panel, the gate message and the Verifier give the same verdict in the same words, and the panel shows at a glance whether the gate would allow the move.
 - Potential impact: every team that uses Jira workflows, and more so as coding agents close tickets. The claimcheck results and Apache's public Jira data above show the problem; the Apache numbers are a lower bound.
 - Innovation: AI proposes, rules decide, a person approves. Agent claims are shown beside the evidence and never counted as evidence, and the same check is a tool other agents can call.
@@ -79,3 +80,6 @@ Rule: "projects that use a Forge app including the rovo:agent module, the rovo:a
 - Linked doc checks that a document with the required title is linked, not its contents.
 - Confluence pages count when added with "Add web link"; pages linked with Jira's own "Link page" option count for nothing, and the panel says the title cannot be read.
 - Setup can attach the gate only to projects whose workflow is not shared with another project and that use one workflow for all work types; it never changes the others.
+- The gate checks transitions. Jira does not run workflow validators when a work item is created directly in Done or moved between projects. A transition to Done added after the gate was attached is covered after Remove gate and Attach gate.
+- Criteria are found under a line that reads exactly "Acceptance criteria". If the description mentions acceptance criteria in another form, the panel says no list was found.
+- Requirements, check records and overrides live in Jira issue properties, so they survive reinstalls. A check record or override counts only if the app's own audit comment exists and matches it, so editing the stored data cannot fake one.
