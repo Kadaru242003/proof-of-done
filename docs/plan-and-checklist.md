@@ -34,11 +34,11 @@ Rule: after the video is recorded, only fixes that change nothing visible on scr
   - [x] Verify completion added to a custom agent in Rovo Studio and answers (dev Dec 1, production jsgh Dec 2).
   - [x] Panel checked on 3 work items outside PODEMO (MSD-19, MSD-20 with AI suggested evidence; MSD-21 No criteria).
 - [x] Tag submission-1 (commit 4dcc9c7, pushed) and production deployed from it: version 2.17.0, LLM on, lint clean (Dec 2).
-- [ ] Tag submission-2 (setup page re-check fix) and deploy production from it. The video is recorded from this tag unless the audit adds a fix.
+- [x] Tag submission-2 (commit 69a74bf, setup page re-check fix) and production deployed from it: version 2.18.0, 204 tests, lint clean (Dec 4). The video is recorded from this tag unless the audit adds a fix.
 
 ### 2. Independent audit (around Dec 5)
 - [ ] One read-only independent review pass on a separate branch: security, edge cases on a fresh site, testing instructions followed literally.
-- [ ] Findings triaged. If any fix ships: tests and lint again, re-run the affected clean-install checks, tag submission-2 and deploy production from it. The video is recorded from the last tag.
+- [ ] Findings triaged. If any fix ships: tests and lint again, re-run the affected clean-install checks, tag submission-3 and deploy production from it. The video is recorded from the last tag.
 
 ### 3. Video day
 - [ ] Production AI confirmed on (from step 1); production is running the last submission tag.
