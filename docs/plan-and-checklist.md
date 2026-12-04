@@ -22,7 +22,7 @@ Rule: after the video is recorded, only fixes that change nothing visible on scr
 - [ ] GitHub Pages serving docs/ (demo pages and privacy.html load).
 - [ ] Distribution details updated: privacy policy URL from the gist to the GitHub Pages page; support contact to the repo's Issues page.
 - [x] Spike app (proof-of-done-spike) uninstalled from the dev site (Dec 2, via Administration, Connected apps; forge uninstall failed on the Confluence link). Not listed under My apps in the console. Note: the Developer Space is also named proof-of-done-spike and holds the real app; never delete the Developer Space.
-- [x] Payment method: PayPal (no card expiry), linked to the Forge App Hosting subscription for proof-of-done, Standard, next bill estimate USD 0.00 on Jan 1, 2027 (checked Dec 2). Keep the PayPal account active through Feb 2027.
+- [x] Payment method on the Developer Space is valid through Feb 2027; Forge App Hosting subscription active, next bill estimate USD 0.00 (checked Dec 2).
 - [x] Production LLM kill switch ON before the clean-install test, so the test and the tagged version cover AI suggestions: forge variables set --environment production LLM_ENABLED true. Keep it on through Feb 15.
 - [ ] manifest.yml has app.rovo (tag, description up to 100 characters, keywords up to 50 characters combined), required for apps with rovo:mcp or rovo:skill modules. Enforced for deployments from Jan 5, 2027, the first day of judging, so any fix deployed during judging is blocked without it. (Present since Dec 1: tag pod, 3 keywords.)
 - [x] Full clean-install test on jsgh (second account, fresh state), Dec 2:

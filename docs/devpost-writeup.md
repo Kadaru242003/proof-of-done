@@ -9,6 +9,9 @@ Coding agents now say "done" in Jira. Proof of Done checks the evidence first: a
 ## Story opening (first line of the About the project box)
 **Nothing reaches Done without evidence, and every override leaves a written trail.**
 
+## Who it is for
+Software teams whose tickets are closed by people and, more and more, by coding agents: engineering managers and leads who need "Done" to mean done, QA who owns the checks, and teams building Rovo agents that should check before they claim. It installs in a minute, works on any work item with an acceptance criteria list, and the gate goes on one project at a time.
+
 ## Inspiration
 "Done" is the most trusted word in Jira and the least checked. More and more work is moved to Done by coding agents and busy people alike, often with nothing behind it but a comment. Picture a sprint review: a ticket says "Done", the coding agent's comment says "implemented and tested, ready to close", and nobody can find the test run or the runbook. I wanted Jira to ask one question before work closes: where is the evidence? My goal was to replace trust in the word "done" with a check anyone can repeat.
 
