@@ -50,6 +50,15 @@ const App = () => {
   };
   // When a seed finishes, check the gate again: the project it needs now exists.
   useEffect(() => { if (status && !status.running) refreshGate(); }, [status?.running, status?.result?.status]);
+  // Jira's project search can lag a few seconds behind a new project. While the demo data is ready but the gate list
+  // does not show PODEMO yet, check again every 3 seconds, at most 6 times.
+  const [gateRetries, setGateRetries] = useState(0);
+  const demoReady = ['seeded', 'resumed', 'upgraded', 'already-seeded'].includes(status?.result?.status);
+  useEffect(() => {
+    if (!demoReady || !gate || gate.error || gate.demoExists || gateRetries >= 6) return undefined;
+    const t = setTimeout(() => { setGateRetries((n) => n + 1); refreshGate(); }, 3000);
+    return () => clearTimeout(t);
+  }, [demoReady, gate, gateRetries]);
   useEffect(() => {
     if (!status?.running && status?.result?.status !== 'running') return undefined;
     const t = setInterval(refresh, 3000);

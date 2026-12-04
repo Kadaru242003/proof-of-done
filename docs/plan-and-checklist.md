@@ -21,19 +21,20 @@ Rule: after the video is recorded, only fixes that change nothing visible on scr
 - [ ] Go-ahead from Harshith, then repo made public.
 - [ ] GitHub Pages serving docs/ (demo pages and privacy.html load).
 - [ ] Distribution details updated: privacy policy URL from the gist to the GitHub Pages page; support contact to the repo's Issues page.
-- [ ] Spike app (proof-of-done-spike) uninstalled from the dev site and deleted from the developer console.
-- [ ] Payment method on the Developer Space valid through Feb 2027.
-- [ ] Production LLM kill switch ON before the clean-install test, so the test and the tagged version cover AI suggestions: forge variables set --environment production LLM_ENABLED true. Keep it on through Feb 15.
+- [x] Spike app (proof-of-done-spike) uninstalled from the dev site (Dec 2, via Administration, Connected apps; forge uninstall failed on the Confluence link). Not listed under My apps in the console. Note: the Developer Space is also named proof-of-done-spike and holds the real app; never delete the Developer Space.
+- [x] Payment method: PayPal (no card expiry), linked to the Forge App Hosting subscription for proof-of-done, Standard, next bill estimate USD 0.00 on Jan 1, 2027 (checked Dec 2). Keep the PayPal account active through Feb 2027.
+- [x] Production LLM kill switch ON before the clean-install test, so the test and the tagged version cover AI suggestions: forge variables set --environment production LLM_ENABLED true. Keep it on through Feb 15.
 - [ ] manifest.yml has app.rovo (tag, description up to 100 characters, keywords up to 50 characters combined), required for apps with rovo:mcp or rovo:skill modules. Enforced for deployments from Jan 5, 2027, the first day of judging, so any fix deployed during judging is blocked without it. (Present since Dec 1: tag pod, 3 keywords.)
-- [ ] Full clean-install test on jsgh (second account, fresh state):
-  - [ ] Installation link from production installs cleanly; seed gives PODEMO "Proof of Done Demo" and the 7 planned verdicts.
-  - [ ] AI suggested on every seeded line (100% agreement) with production LLM on.
-  - [ ] Per-site cap active in production: logs show an "evt":"llm" line with the counter after one live suggestion.
-  - [ ] Gate attach, block, override, Reset, Remove and re-attach all pass, on PODEMO and on one real project.
-  - [ ] Verifier: "Can PODEMO-6 move to Done?" answered word for word; an unknown key answers "no access".
+- [x] Full clean-install test on jsgh (second account, fresh state), Dec 2:
+  - [x] Installation link from production installs cleanly; seed gives PODEMO "Proof of Done Demo" and the 7 planned verdicts. (Dec 2, jsgh, after uninstall and permanent delete of PODEMO: seed 15 s; all 7 verdicts as planned. Found: the gate list did not show PODEMO right after seeding until a reload, because Jira's project search lags; fixed in setup.jsx with a re-check every 3 s, up to 6 times, shipped as submission-2. Fix checked by tests and build, not by a second fresh seed.)
+  - [x] AI suggested on every seeded line with production LLM on (PODEMO-3 seen directly; others confirmed by the month counter: 7 AI calls before the MSD items, one per demo item).
+  - [x] Per-site cap active in production: logs show capUsed 1 and 2 of 30, monthUsed 8 and 9 of 200, valid 2 of 2, and cached repeats.
+  - [x] Gate attach, block, override, Reset, Remove and re-attach all pass, on PODEMO and on MSD (real project): PODEMO-3 moved, PODEMO-5 and -8 blocked with reasons, PODEMO-8 moved after override; MSD-19 blocked, MSD-21 (no criteria) moved; every change reported 101 or 102 other workflows unchanged.
+  - [x] Verifier: "Can PODEMO-6 move to Done?" answered word for word (blocked, agent claim, both criteria, accept first); PODEMO-999 answered "You do not have access to PODEMO-999, or it does not exist."
   - [x] Verify completion added to a custom agent in Rovo Studio and answers (dev Dec 1, production jsgh Dec 2).
-  - [ ] Panel checked on at least 3 work items outside PODEMO.
-- [ ] Tag submission-1 (git tag submission-1, pushed) and deploy production from it.
+  - [x] Panel checked on 3 work items outside PODEMO (MSD-19, MSD-20 with AI suggested evidence; MSD-21 No criteria).
+- [x] Tag submission-1 (commit 4dcc9c7, pushed) and production deployed from it: version 2.17.0, LLM on, lint clean (Dec 2).
+- [ ] Tag submission-2 (setup page re-check fix) and deploy production from it. The video is recorded from this tag unless the audit adds a fix.
 
 ### 2. Independent audit (around Dec 5)
 - [ ] One read-only independent review pass on a separate branch: security, edge cases on a fresh site, testing instructions followed literally.
